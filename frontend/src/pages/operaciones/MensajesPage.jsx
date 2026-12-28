@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '../../utils/apiErrors'
 import { dateLabel } from '../../operaciones/fechas'
 import { enlaceWhatsapp } from './enlaceWhatsapp'
 import { PaseDialog } from './PaseDialog'
+import { MetaEnsayoPanel } from './MetaEnsayoPanel'
 import './mensajes.css'
 
 const nombres={confirmacion:'Confirmación de reserva',abono:'Abono recibido',datos:'Solicitud de datos',cambio:'Actualización de reserva',recordatorio:'Recordatorio de saldo',pase:'Pase digital'}
@@ -67,6 +68,7 @@ export function MensajesPage(){
     {estado&&<p className="op-note" role="status">{estado}</p>}
     {paseAbierto&&<PaseDialog key={paseAbierto.id} pase={paseAbierto} close={()=>setPaseAbierto(null)}/>}
     {!bandeja&&!error&&<p>Cargando bandeja…</p>}
+    {bandeja?.administracion&&import.meta.env.MODE==='ensayo'&&<MetaEnsayoPanel/>}
     {bandeja&&<>
       <div className={"msg-totals"+(!bandeja.finanzas?" msg-totals--single":!bandeja.administracion?" msg-totals--double":"")}>
         <Card><small>Mensajes pendientes</small><strong>{bandeja.total_pendientes}</strong></Card>

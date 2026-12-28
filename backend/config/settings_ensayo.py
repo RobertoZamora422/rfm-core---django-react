@@ -50,3 +50,18 @@ MIDDLEWARE = ["config.middleware_ensayo.AislarEnsayo", *MIDDLEWARE]  # noqa: F40
 
 # Nunca abrir conversaciones ni activar un transporte real en datos ficticios.
 RFM_MENSAJERIA_ASISTIDA = False
+
+# Laboratorio autónomo: la bandeja de reservas continúa en modo simulado.
+# Solo settings_ensayo expone sus rutas; ningún secreto se guarda en Git.
+RFM_META_ENSAYO = True
+RFM_META_MODO = os.getenv("RFM_META_MODO", "simulado")
+RFM_META_CLOUD = modo == "cloud"
+RFM_META_VERSION_API = os.getenv("RFM_META_VERSION_API", "")
+RFM_META_PHONE_ID = os.getenv("RFM_META_PHONE_ID", "")
+RFM_META_WABA_ID = os.getenv("RFM_META_WABA_ID", "")
+RFM_META_DESTINATARIOS = os.getenv("RFM_META_DESTINATARIOS", "")
+RFM_META_ACCESS_TOKEN = os.getenv("RFM_META_ACCESS_TOKEN", "")
+RFM_META_APP_SECRET = os.getenv("RFM_META_APP_SECRET", "")
+RFM_META_VERIFY_TOKEN = os.getenv("RFM_META_VERIFY_TOKEN", "")
+RFM_META_NUMERO_PRUEBA_VERIFICADO = os.getenv("RFM_META_NUMERO_PRUEBA_VERIFICADO", "").lower() == "true"
+RFM_META_COSTO_CERO_VERIFICADO = os.getenv("RFM_META_COSTO_CERO_VERIFICADO", "").lower() == "true"

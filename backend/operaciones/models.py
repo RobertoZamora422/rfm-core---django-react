@@ -199,3 +199,37 @@ class PaseDigital(m.Model):
             m.UniqueConstraint(fields=["reserva", "version"], name="op_pase_version_unica"),
             m.CheckConstraint(condition=m.Q(personas__gte=1, personas__lte=450), name="op_pase_personas_validas"),
         ]
+
+
+class MetaEnsayoSesion(m.Model):
+    """Bloqueo transaccional del laboratorio; no se vincula a clientes."""
+    alcance = m.CharField(max_length=64, primary_key=True)
+
+
+class MetaEnsayoEvento(m.Model):
+    """Solo huellas y estados. Nunca guarda el contenido de consultas."""
+    alcance = m.CharField(max_length=64)
+    destinatario = m.CharField(max_length=64)
+    mensaje = m.CharField(max_length=64)
+    estado = m.CharField(max_length=16)
+    ocurrido_en = m.DateTimeField()
+    registrado_en = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [m.UniqueConstraint(fields=["alcance", "mensaje", "estado"], name="meta_ensayo_evento_unico")]
+        indexes = [m.Index(fields=["alcance", "destinatario", "estado", "ocurrido_en"])]
+
+
+class MetaEnsayoEnvio(m.Model):
+    intento = m.UUIDField(primary_key=True, editable=False)
+    alcance = m.CharField(max_length=64)
+    destinatario = m.CharField(max_length=64)
+    tipo = m.CharField(max_length=16)
+    estado = m.CharField(max_length=16, default="procesando")
+    mensaje = m.CharField(max_length=64, blank=True)
+    operador = m.ForeignKey(settings.AUTH_USER_MODEL, on_delete=m.PROTECT)
+    creado_en = m.DateTimeField(auto_now_add=True)
+    resuelto_en = m.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [m.Index(fields=["alcance", "creado_en"])]

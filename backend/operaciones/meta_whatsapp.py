@@ -194,11 +194,11 @@ def eventos_verificados(raw,signature,app_secret,config):
                 if (not _numero(numero) or numero not in config.destinatarios or not isinstance(mid,str)
                     or not mid.startswith("wamid.") or len(mid)>256 or not isinstance(estado,str) or estado not in {"sent","delivered","read","failed"}):continue
                 key=f"{mid}:{estado}"
-                out[key]=dict(clave=key,id=mid,estado=estado)
+                out[key]=dict(clave=key,id=mid,estado=estado,numero=numero,timestamp=status.get("timestamp"))
             for msg in dicts(value.get("messages")):
                 mid=msg.get("id");numero=msg.get("from")
                 if (not _numero(numero) or numero not in config.destinatarios or not isinstance(mid,str)
                     or not mid.startswith("wamid.") or len(mid)>256):continue
                 key=f"{mid}:recibido"
-                out[key]=dict(clave=key,id=mid,estado="recibido")  # Sin contenido.
+                out[key]=dict(clave=key,id=mid,estado="recibido",numero=numero,timestamp=msg.get("timestamp"),tipo=msg.get("type"))  # Sin contenido.
     return list(out.values())

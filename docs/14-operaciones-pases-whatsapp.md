@@ -30,6 +30,8 @@ Por defecto no dispone de transporte real. No hay endpoint público ni
 credenciales, tampoco ejecución automática ni persistencia de webhooks.
 Las pruebas usan transporte simulado.
 
+Actualización: [15-operaciones-laboratorio-meta.md](15-operaciones-laboratorio-meta.md) documenta la persistencia y el callback de prueba segregado incorporados en la etapa siguiente. Activación real aún pendiente de Meta.
+
 Antes de uso real: comprobar número de prueba de Meta y lista permitida,
 tarifas y ventana de atención, configurar credenciales segregadas, instalar
 endpoint autenticado, persistir IDs/estados y deduplicación, probar un mensaje y
