@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  CalendarDays,
   BriefcaseBusiness,
   ClipboardList,
   FileBarChart,
@@ -18,7 +17,6 @@ export const navigationSections = [
     title: 'Principal',
     items: [
       { label: 'Inicio', path: '/inicio', icon: Home },
-      { label: 'Operaciones', path: '/operaciones', icon: CalendarDays },
       { label: 'Dashboard financiero', path: '/dashboard-financiero', icon: BarChart3 },
     ],
   },

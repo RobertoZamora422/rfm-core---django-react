@@ -41,6 +41,6 @@ if len(password)<12:
     raise SystemExit("Usa al menos 12 caracteres para la contraseña de ensayo.")
 run(sys.executable,"manage.py","create_admin_from_env",extra={"DJANGO_SUPERUSER_USERNAME":"ensayo-admin","DJANGO_SUPERUSER_PASSWORD":password})
 del password
-print(f"Entorno independiente: http://{args.host}:{args.port}/login",flush=True)
+print(f"Entorno independiente: http://{args.host}:{args.port}/operaciones/",flush=True)
 print("Usa exclusivamente datos ficticios. Ctrl+C detiene el servidor.",flush=True)
 run(sys.executable,"manage.py","runserver",f"{args.host}:{args.port}","--noreload")

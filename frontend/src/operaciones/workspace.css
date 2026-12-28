@@ -1,0 +1,82 @@
+/* Una aplicación distinta, una identidad compartida con Rancho Flor María. */
+.ops-shell { min-height:100svh; background:#f6f7f3; color:var(--rfm-ink); }
+.ops-header { background:#153b2d; color:#fff; }
+.ops-header__inner,.ops-navigation__inner,.ops-content { max-width:1340px; margin-inline:auto; padding-inline:clamp(16px,3vw,38px); }
+.ops-header__inner { min-height:78px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.ops-brand { display:flex; align-items:center; gap:13px; flex-shrink:0; }
+.ops-brand__mark { display:grid; place-items:center; width:46px; height:46px; border:1px solid #c0a56f; border-radius:9px; color:#f4e1b8; font-size:16px; font-weight:800; letter-spacing:-.06em; }
+.ops-brand>div { display:grid; gap:2px; }
+.ops-brand strong { color:#fff; font-family:var(--font-display); font-size:1.45rem; line-height:1.15; font-weight:500; }
+.ops-brand>div>span { font-size:.78rem; color:#d0e0d6; }
+.ops-account { display:flex; align-items:center; gap:20px; min-width:0; }
+.ops-core-link { font-size:.84rem; font-weight:700; display:flex; align-items:center; gap:4px; padding:10px 0; white-space:nowrap; color:#f1d8a3; }
+.ops-user { border-left:1px solid #507263; padding-left:19px; display:flex; align-items:center; gap:9px; min-width:0; }
+.ops-user>div { display:grid; min-width:0; gap:2px; }
+.ops-user strong { font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+.ops-user small { font-size:.75rem; color:#c7ddd1; }
+.ops-logout { background:transparent; border:1px solid #729185; border-radius:7px; color:white; padding:8px 12px; min-height:44px; display:flex; gap:7px; align-items:center; cursor:pointer; }
+.ops-logout:hover,.ops-core-link:hover { color:#f4e1b8; }
+.ops-environment { font-size:.76rem; color:#eaf0ea; padding:7px 16px; background:#234d3d; text-align:center; border-top:1px solid #416252; }
+.ops-navigation { background:#fffefa; border-bottom:1px solid #dfe3d9; }
+.ops-navigation__inner { display:flex; align-items:stretch; gap:7px; }
+.ops-nav-link { display:flex; justify-content:center; align-items:center; gap:8px; color:#58645b; font-size:.92rem; font-weight:700; padding:16px clamp(12px,2vw,22px) 13px; min-height:57px; border-bottom:3px solid transparent; }
+.ops-nav-link:hover { background:#f4f5ef; color:#173a2b; }
+.ops-nav-link--active { border-bottom-color:#2f7153; background:#edf3ed; color:#174b37; }
+.ops-nav-link:focus-visible,.ops-core-link:focus-visible,.ops-logout:focus-visible,.ops-content button:focus-visible { outline:3px solid #a08751; outline-offset:2px; }
+.ops-content { padding-top:clamp(20px,3vw,34px); padding-bottom:48px; }
+.ops-content:focus { outline:none; }
+.ops-content .page-header { padding:0; border:0; background:transparent; box-shadow:none; margin:0; }
+.ops-content .page-header h1 { font-size:clamp(1.8rem,3vw,2.5rem); letter-spacing:-.04em; color:#173a2b; }
+.ops-content .page-header__eyebrow { color:#66756b; font-weight:650; font-size:.74rem; letter-spacing:.04em; text-transform:uppercase; }
+.ops-content .page-header p:not(.page-header__eyebrow) { color:#58665f; }
+.ops-content .card { border-radius:12px; box-shadow:none; border:1px solid #dfe4d9; padding:clamp(14px,2vw,23px); background:#fffefa; }
+.ops-content .op-summary { background:#173a2b; border-color:#173a2b; }
+.ops-content .op-date .field { max-width:230px; }
+.ops-content .op-week button { border-radius:9px; min-height:86px; }
+.ops-content .op-week button:not(.active):hover { border-color:#2f7153; background:#eef3eb; }
+.ops-content .op-week button small { letter-spacing:.01em; }
+.ops-content .op-week button span { white-space:nowrap; }
+.ops-content .op-calendar__actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ops-content .op-calendar__actions .button { min-height:44px; }
+.ops-content .op-group { padding:16px 0; }
+.ops-content .op-group-main>strong { font-size:1.04rem; }
+.ops-content .op-statusbar { display:flex; gap:8px; flex-wrap:wrap; margin:0; }
+.ops-content .op-pill { border:1px solid #d5dfd6; background:#e9f1e9; color:#234c37; border-radius:99px; padding:4px 10px; font-size:.78rem; line-height:1.3; font-weight:700; }
+.ops-content .op-pill--warning { background:#fff0dd; color:#7b451b; border-color:#eacba8; }
+.ops-content .op-group .op-actions { justify-content:flex-end; }
+.ops-content .op-calendar .op-date { align-items:end; }
+.ops-content .op-summary .op-line h2 { font-size:clamp(1.1rem,2.2vw,1.45rem); margin:0; }
+.ops-content .op-summary .button--secondary { color:#173a2b; }
+.ops-content .op-week .op-week__guests { color:inherit; font-size:.76rem; }
+.ops-login .login-panel h1 { text-transform:none; letter-spacing:-.03em; font-size:clamp(1.55rem,5vw,2.1rem); }
+.ops-login .ops-login__subtitle { color:#59695e; font-size:.95rem; margin:6px 0 0; }
+@media(max-width:760px){
+ .ops-header__inner{min-height:68px;gap:10px}
+ .ops-brand{gap:8px}.ops-brand__mark{width:38px;height:38px;font-size:14px}
+ .ops-brand strong{font-size:1.2rem}.ops-brand>div>span{font-size:.72rem}
+ .ops-account{gap:10px}.ops-user{display:none}.ops-logout{padding:9px}.ops-logout span{display:none}
+ .ops-core-link{font-size:.73rem}
+ .ops-navigation__inner{padding-inline:8px;gap:2px}
+ .ops-nav-link{flex:1;min-width:0;padding:10px 4px 8px;flex-direction:column;gap:4px;font-size:.76rem;line-height:1.2;text-align:center;min-height:61px}
+ .ops-nav-link span{overflow-wrap:anywhere}.ops-nav-link svg{width:20px;height:20px}
+ .ops-content .op-group .op-actions{justify-content:flex-start}
+}
+@media(max-width:380px){
+ .ops-header__inner{padding-inline:10px}
+ .ops-brand__mark{width:34px;height:34px}
+ .ops-core-link{font-size:.69rem}
+ .ops-content{padding-inline:12px}
+ .ops-content .op-week button span,.ops-content .op-week .op-week__guests{font-size:.67rem}
+}
+.ops-content .op-group-filters { display:flex; gap:12px; flex-wrap:wrap; align-items:end; margin:12px 0 4px; }
+.ops-content .op-group-filters .op-search { margin:0; flex:1 1 240px; max-width:unset; }
+.ops-content .op-group-filters .field { flex:0 1 260px; }
+.ops-content .op-week button span { white-space:normal; }
+@media(max-width:650px) {
+ .ops-content .op-calendar__actions { width:100%; justify-content:space-between; flex-wrap:nowrap; }
+ .ops-content .op-calendar__actions .button { font-size:clamp(.71rem,2.7vw,.85rem); padding-inline:5px; min-width:0; }
+ .ops-content .op-calendar .op-date .field { max-width:100%; }
+ .ops-content .op-week button { padding:4px 1px; min-height:81px; }
+ .ops-content .op-group-filters .field{flex:1 1 100%}
+ .ops-content .op-group .op-statusbar { align-items:start; width:auto; }
+}

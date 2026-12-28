@@ -20,7 +20,7 @@ function resolveLoginError(error) {
   return 'No se pudo iniciar sesión con el servidor.'
 }
 
-export function LoginPage() {
+export function LoginPage({ workspace = "core" }) {
   const { isAuthenticated, login } = useAuth()
   const [form, setForm] = useState({ username: '', password: '' })
   const [error, setError] = useState('')
@@ -29,7 +29,11 @@ export function LoginPage() {
   const submissionInFlight = useRef(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from?.pathname ?? '/inicio'
+  const operations = workspace === 'operaciones'
+  const from = location.state?.from
+  const validFrom = typeof from?.pathname === 'string' && from.pathname.startsWith('/') &&
+    !from.pathname.startsWith('//') && (operations ? /^\/operaciones(?:\/|$)/.test(from.pathname) : !/^\/operaciones(?:\/|$)/.test(from.pathname))
+  const redirectTo = validFrom ? from.pathname + (from.search ?? '') : operations ? '/operaciones/' : '/inicio'
   const currentYear = new Date().getFullYear()
 
   if (isAuthenticated) {
@@ -64,11 +68,12 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login-shell">
+    <main className={operations ? "login-shell ops-login" : "login-shell"}>
       <section className="login-panel" aria-labelledby="login-title">
         <header className="login-panel__header">
           <img className="login-logo" src={ranchoLogo} alt="Rancho Flor María" />
-          <h1 id="login-title">Acceso administrativo</h1>
+          <h1 id="login-title">{operations ? 'RFM Operaciones' : 'Acceso administrativo'}</h1>
+          {operations && <p className="ops-login__subtitle">Acceso al equipo de operaciones</p>}
           {import.meta.env.MODE === 'ensayo' && <p>Entorno de ensayo · Solo datos ficticios</p>}
           <div className="login-ornament" aria-hidden="true">
             <span />

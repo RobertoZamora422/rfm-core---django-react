@@ -5,13 +5,12 @@ import { AdminLayout } from '../layouts/AdminLayout'
 import { PublicLayout } from '../layouts/PublicLayout'
 import { LoginPage } from '../pages/LoginPage'
 import { PreCotizacionPage } from '../pages/PreCotizacionPage'
-import { ProtectedRoute } from './ProtectedRoute'
+import { ProtectedRoute, OpenOperations } from './ProtectedRoute'
 
 const lazyPage = (loader, exportName) => lazy(
   () => loader().then((module) => ({ default: module[exportName] })),
 )
 
-const OperacionesPage = lazyPage(() => import('../pages/operaciones/OperacionesPage'), 'OperacionesPage')
 const InicioPage = lazyPage(() => import('../pages/InicioPage'), 'InicioPage')
 const PersonasPage = lazyPage(() => import('../pages/admin/PersonasPage'), 'PersonasPage')
 const DetallePersonaPage = lazyPage(
@@ -85,6 +84,7 @@ export function AppRouter() {
   return (
     <Routes>
       <Route element={<LoginPage />} path="/login" />
+      <Route element={<OpenOperations />} path="/operaciones/*" />
       <Route element={<PublicLayout />}>
         <Route element={<Navigate replace to="/pre-cotizacion" />} index />
         <Route element={<PreCotizacionPage />} path="/pre-cotizacion" />
@@ -93,7 +93,6 @@ export function AppRouter() {
         <Route element={<AdminLayout />}>
           <Route element={<Navigate replace to="/inicio" />} index />
           <Route element={<LazyRoute component={InicioPage} />} path="/inicio" />
-          <Route element={<LazyRoute component={OperacionesPage} />} path="/operaciones" />
           <Route element={<LazyRoute component={PersonasPage} />} path="personas" />
           <Route element={<LazyRoute component={DetallePersonaPage} />} path="personas/:id" />
           <Route element={<LazyRoute component={TiposEventoPage} />} path="tipos-evento" />

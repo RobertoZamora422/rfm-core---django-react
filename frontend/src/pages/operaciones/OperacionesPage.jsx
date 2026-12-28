@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, RefreshCw, Plus } from 'lucide-react'
 import { apiClient } from '../../services/apiClient'
 import { useAuth } from '../../hooks/useAuth'
+import { rolUsuario } from '../../operaciones/roles'
+import { hoyEcuador, shift, dateLabel } from '../../operaciones/fechas'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 import { getApiErrorMessage } from '../../utils/apiErrors'
 import { Button } from '../../components/ui/Button'
@@ -15,10 +17,6 @@ import './operaciones.css'
 const banks = ['Pichincha','Guayaquil','Pacífico','Produbanco','Austro','Efectivo']
 const editions = ['Institucional','Navideña','Día de la Madre','San Valentín','Corporativa','Especial']
 const currency = n => new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(n/100)
-const hoyEcuador = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-const shift = (d, n) => new Date(Date.parse(d+'T12:00:00Z')+86400000*n).toISOString().slice(0,10)
-const dateLabel = (d, options={weekday:'long',day:'numeric',month:'long'}) =>
-  new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',...options}).format(new Date(d+'T12:00:00Z'))
 const money = n => Math.round(Number(n)*100)
 const textField = (name,label,value='',type='text',required=true,extra={}) => ({name,label,value,type,required,...extra})
 const checkbox = (name,label) => ({name,label,type:'checkbox',value:false})
@@ -53,30 +51,39 @@ function FormDialog({ spec, busy, failure, close, submit }) {
   </Modal>
 }
 
-export function OperacionesPage(){
+export function OperacionesPage({tab, title, fecha, onFechaChange}){
   const { user } = useAuth()
-  const role = user?.rol_operaciones ?? 'administracion'
+  const role = rolUsuario(user)
   const admin = role==='administracion'
   const cash = admin || role==='caja'
   const service = admin || role==='servicio'
   const door = admin || role==='puerta'
-  const tabs = admin ? ['Agenda','Caja','Servicio','Puerta'] : role==='caja'?['Agenda','Caja']:role==='servicio'?['Servicio']:role==='puerta'?['Puerta']:['Agenda']
-  const [tab,setTab]=useState(tabs[0]), [fecha,setFecha]=useState(()=>{const f=new URLSearchParams(window.location.search).get('fecha');return f&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(f)&&!Number.isNaN(Date.parse(f))?f:hoyEcuador()})
-  const [data,setData]=useState(null), [week,setWeek]=useState(null), [movs,setMovs]=useState([])
-  const [creditos,setCreditos]=useState([]),[bankDialog,setBankDialog]=useState('')
-  const [query,setQuery]=useState(''), [error,setError]=useState(''), [status,setStatus]=useState('')
-  const [spec,setSpec]=useState(null), [failure,setFailure]=useState(''), [busy,setBusy]=useState(false)
+  const cashView = cash && ['Agenda','Caja'].includes(tab)
+  const attentionView = role === 'atencion' && tab === 'Agenda'
+  const [filter,setFilter] = useState('todos')
+  const [data,setData]=useState(null)
+  const [week,setWeek]=useState(null)
+  const [movs,setMovs]=useState([])
+  const [creditos,setCreditos]=useState([])
+  const [bankDialog,setBankDialog]=useState('')
+  const [query,setQuery]=useState('')
+  const [error,setError]=useState('')
+  const [status,setStatus]=useState('')
+  const [spec,setSpec]=useState(null)
+  const [failure,setFailure]=useState('')
+  const [busy,setBusy]=useState(false)
+  const setFecha = value => { setQuery(''); setFilter('todos'); onFechaChange(value) }
   const seq=useRef(0), submitLock=useRef(false)
   const invalidate = useCallback(()=>{ seq.current += 1 },[])
   const load = useCallback(async()=>{
     const id=++seq.current
     try {
       const [w,d,m,b]=await Promise.all([apiClient.get('/operaciones/semana/',{params:{fecha}}),apiClient.get(endpoint(fecha)),
-        cash?apiClient.get('/operaciones/movimientos/'):Promise.resolve({data:[]}),
-        cash?apiClient.get('/operaciones/extractos/'):Promise.resolve({data:[]})])
+        cashView?apiClient.get('/operaciones/movimientos/'):Promise.resolve({data:[]}),
+        cashView&&tab==='Caja'?apiClient.get('/operaciones/extractos/'):Promise.resolve({data:[]})])
       if(id===seq.current){setWeek(w.data);setData(d.data);setMovs(m.data);setCreditos(Array.isArray(b.data)?b.data:[]);setError('')}
     } catch(e){if(id===seq.current)setError(getApiErrorMessage(e))}
-  },[fecha,cash])
+  },[fecha,cashView,tab])
   useEffect(()=>{
     const t=window.setTimeout(load,0)
     return ()=>{window.clearTimeout(t);invalidate()}
@@ -85,8 +92,12 @@ export function OperacionesPage(){
   const active=data?.fecha===fecha ? data:null
   const groups=(active?.grupos??[]).filter(r=>r.activa)
   const canceled=(active?.grupos??[]).filter(r=>!r.activa)
-  const shown=groups.filter(r=>
-    [r.grupo,r.codigo,r.mesa,r.responsable].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
+  const shown=groups.filter(r=> {
+    const matches=[r.grupo,r.codigo,r.mesa,r.responsable].join(' ').toLowerCase().includes(query.toLowerCase().trim())
+    return matches && (filter==='todos' || (filter==='saldo'&&r.saldo>0)
+      || (filter==='vencidos'&&r.vencido) || (filter==='ficha'&&r.faltantes?.length>0)
+      || (filter==='avisos'&&r.avisos?.length>0))
+  })
   const total=key=>groups.reduce((n,r)=>n+(r[key]??0),0)
   const hoy=week?.hoy??hoyEcuador()
   const base=endpoint(fecha)
@@ -184,16 +195,21 @@ export function OperacionesPage(){
       button:'Marcar atendido',run:v=>post(groupUrl(r,'aviso')+v.id+'/',{})})
   }
   return <div className="page-stack op-page">
-    <PageHeader eyebrow={import.meta.env.MODE==='ensayo'?'Rancho Flor María · ENTORNO DE ENSAYO':'Rancho Flor María'} title="Operaciones" description="Cenas compartidas"
+    <PageHeader title={title} description={({Agenda:'Jornadas, reservas y grupos confirmados',Caja:'Abonos, saldos y conciliación bancaria',Servicio:'Cantidad de platos, mesas y cierre de cocina',Puerta:'Control de ingresos y grupos previstos'})[tab]}
       actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Actualizar</Button>}/>
-    <div className="op-tabbar">{tabs.map(t=><button key={t} type="button" aria-pressed={t===tab} className={t===tab?'op-tab active':'op-tab'} onClick={()=>{setTab(t);setQuery('')}}>{t}</button>)}</div>
     <Card className="op-calendar">
-      <div className="op-date"><Button variant="ghost" onClick={()=>setFecha(shift(fecha,-7))}>Semana anterior</Button>
-        <label className="field"><span className="field__label">Jornada</span><input aria-label="Fecha de jornada" type="date" className="field__control" value={fecha} min="2000-01-01" max="2100-12-31" onChange={e=>{if(e.target.value)setFecha(e.target.value)}}/></label>
-        <Button variant="ghost" onClick={()=>setFecha(shift(fecha,7))}>Semana siguiente</Button></div>
-      <div className="op-week">{week?.dias.map(d=><button key={d.fecha} aria-pressed={fecha===d.fecha} className={fecha===d.fecha?'active':''} onClick={()=>setFecha(d.fecha)}>
+      <div className="op-date">
+        <label className="field"><span className="field__label">Jornada seleccionada</span><input aria-label="Fecha de jornada" type="date" className="field__control" value={fecha} min="2000-01-01" max="2100-12-31" onChange={e=>{if(e.target.value)setFecha(e.target.value)}}/></label>
+        <div className="op-calendar__actions"><Button variant="ghost" aria-label="Semana anterior" onClick={()=>setFecha(shift(fecha,-7))}>Anterior</Button>
+          <Button variant="secondary" disabled={fecha===hoy} onClick={()=>setFecha(hoy)}>Hoy</Button>
+          <Button variant="ghost" aria-label="Semana siguiente" onClick={()=>setFecha(shift(fecha,7))}>Siguiente</Button></div>
+      </div>
+      <div className="op-week" aria-label="Semana de jornadas">{week?.dias.map(d=><button key={d.fecha} type="button"
+        aria-label={dateLabel(d.fecha,{weekday:'long',day:'numeric',month:'long'})+', '+d.grupos+' grupos, '+d.personas+' personas'}
+        aria-pressed={fecha===d.fecha} className={fecha===d.fecha?'active':''} onClick={()=>setFecha(d.fecha)}>
         <small>{dateLabel(d.fecha,{weekday:'short'})}</small><strong>{d.fecha.slice(-2)}</strong><span>{d.grupos} grupos</span>
-        {cash&&d.por_revisar>0&&<small>{d.por_revisar} por revisar</small>}</button>)}</div>
+        <small className="op-week__guests">{d.personas??0} pers.</small>
+        {cashView&&d.por_revisar>0&&<small>{d.por_revisar} por revisar</small>}</button>)}</div>
     </Card>
     {error&&<p className="op-error" role="alert">{error} <button onClick={load}>Reintentar</button></p>}
     {status&&<p className="op-note" role="status">{status}</p>}
@@ -216,7 +232,7 @@ export function OperacionesPage(){
     {active?.configurada&&<>
       <Card className="op-summary">
         <div className="op-line"><h2>{dateLabel(fecha)}</h2>{admin&&<Button variant="secondary" onClick={config}>Configurar</Button>}</div>
-        <div className="op-metrics"><div><small>Personas previstas</small><strong>{active.personas}</strong></div>
+        <div className="op-metrics"><div><small>Grupos confirmados</small><strong>{groups.length}</strong></div><div><small>Personas previstas</small><strong>{active.personas}</strong></div>
           <div><small>{tab==='Puerta'?'Ingresaron':'Puestos libres'}</small><strong>{tab==='Puerta'?total('ingresados'):active.libres}</strong></div>
           {cash&&['Agenda','Caja'].includes(tab)&&<><div><small>Cobrado</small><strong>{currency(total('pagado'))}</strong></div><div><small>Por cobrar</small><strong>{currency(total('saldo'))}</strong></div></>}
           {tab==='Servicio'&&<div><small>Platos comprometidos</small><strong>{total('cobrables')}</strong></div>}</div>
@@ -224,22 +240,36 @@ export function OperacionesPage(){
       <Card>
         <div className="op-line"><h2>{tab==='Puerta'?'Recepción':tab==='Servicio'?'Cocina y montaje':'Grupos confirmados'}</h2>
           <div className="op-actions">
-          {cash&&['Agenda','Caja'].includes(tab)&&<><Button variant="secondary" onClick={capture}>Registrar comprobante</Button><Button disabled={!options.length} icon={Plus} onClick={reserve}>Confirmar grupo</Button></>}
+          {cashView&&<>{tab==='Agenda'&&<Button variant="secondary" onClick={capture}>Registrar comprobante</Button>}<Button disabled={!options.length} icon={Plus} onClick={reserve}>Confirmar grupo</Button></>}
           {service&&tab==='Servicio'&&!active.cierre&&<Button onClick={()=>simple('Cerrar cocina',base+'cerrar/',[{...checkbox('ok','Revisé las cantidades de todos los grupos.'),required:true}],'Se guarda quién cerró y se conservan los cubiertos comprometidos después de una baja.')}>Cerrar cocina</Button>}
           {['Servicio','Puerta'].includes(tab)&&<Button variant="secondary" onClick={printList}>Lista de respaldo</Button>}
           </div></div>
         {tab==='Servicio'&&<p className="op-note">{active.cierre?'Lista de cocina cerrada':'Lista de cocina abierta'}</p>}
         {tab==='Puerta'&&fecha!==hoy&&<p className="op-note">Puedes consultar esta lista. El registro de entradas se habilita el día de la cena.</p>}
-        <input aria-label="Buscar grupo o código" className="field__control op-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar grupo, mesa o código"/>
+        <div className="op-group-filters">
+          <input aria-label="Buscar grupo o código" className="field__control op-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar grupo, mesa o código"/>
+          {(cashView||attentionView)&&<label className="field"><span className="field__label">Mostrar</span>
+            <select aria-label="Filtrar grupos" className="field__control" value={filter} onChange={e=>setFilter(e.target.value)}>
+              <option value="todos">Todos ({groups.length})</option>
+              {cashView&&<><option value="saldo">Saldo pendiente ({groups.filter(r=>r.saldo>0).length})</option><option value="vencidos">Saldo vencido ({groups.filter(r=>r.vencido).length})</option></>}
+              <option value="ficha">Ficha incompleta ({groups.filter(r=>r.faltantes?.length>0).length})</option>
+              <option value="avisos">Avisos pendientes ({groups.filter(r=>r.avisos?.length>0).length})</option>
+            </select></label>}
+        </div>
         {!shown.length&&<p>No hay grupos coincidentes.</p>}
         {shown.map(r=><article className="op-row op-group" key={r.id}>
           <div className="op-group-main"><strong>{r.grupo}</strong><small>{r.hora?.slice(0,5)??'Sin hora'} · {r.personas} personas · Mesa {r.mesa||'por asignar'}</small>
             {tab==='Puerta'&&<><small>Código {r.codigo}</small><progress value={r.ingresados} max={r.personas}/><small>{r.ingresados} dentro · faltan {r.personas-r.ingresados}</small></>}
             {tab==='Servicio'&&<small>{r.menu} · {r.cobrables} platos</small>}
-            {cash&&['Agenda','Caja'].includes(tab)&&<><small>{currency(r.total)} total · {currency(r.pagado)} pagado · <b className={r.saldo?'op-due':''}>{r.saldo?currency(r.saldo)+' pendiente':r.a_favor?currency(r.a_favor)+' a favor':'Pagado'}</b></small>
-            {r.vencido&&<small className="op-due">Saldo vencido · resolver en administración</small>}
-            <small>{r.faltantes?.length?'Ficha incompleta · '+r.faltantes.join(', '):'Ficha completa'} · pase v{r.version}</small>
-            {r.pagos?.map(p=><small key={p.id}>{currency(p.valor)} · {p.pagador} · {p.cuenta} · {p.referencia}</small>)}</>}
+            {(cashView||attentionView)&&<><small>Responsable: {r.responsable||'Por confirmar'}</small><div className="op-statusbar">
+              {cashView&&<span className={'op-pill '+(r.saldo?'op-pill--warning':'')}>{r.saldo?currency(r.saldo)+' pendiente':r.a_favor?currency(r.a_favor)+' a favor':'Pagado'}</span>}
+              <span className={'op-pill '+(r.faltantes?.length?'op-pill--warning':'')}>{r.faltantes?.length?'Ficha incompleta':'Ficha completa'}</span>
+              {r.vencido&&cashView&&<span className="op-pill op-pill--warning">Saldo vencido</span>}
+            </div>
+            {r.faltantes?.length>0&&<small>Por completar: {r.faltantes.join(', ')}</small>}
+            {cashView&&<><small>{currency(r.total)} total · {currency(r.pagado)} pagado</small>
+              {r.pagos?.map(p=><small key={p.id}>{currency(p.valor)} · {p.pagador} · {p.cuenta} · {p.referencia}</small>)}</>}
+            <small>Pase v{r.version}</small></>}
           </div>
           <div className="op-actions">
             {cash&&['Agenda','Caja'].includes(tab)&&<><Button variant="secondary" onClick={()=>edit(r)}>Editar</Button><Button variant="ghost" disabled={!options.length} onClick={()=>abonar(r)}>Aplicar abono</Button></>}

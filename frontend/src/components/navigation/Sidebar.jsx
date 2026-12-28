@@ -1,9 +1,9 @@
 import { NavLink } from 'react-router'
-import { LogOut, Menu, X } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, LogOut, Menu, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { navigationSections } from '../../routes/navigation'
 
-export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout, soloOperaciones = false }) {
+export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout }) {
   const classes = ['sidebar', isOpen ? 'sidebar--open' : '', isCollapsed ? 'sidebar--collapsed' : '']
     .filter(Boolean)
     .join(' ')
@@ -34,15 +34,15 @@ export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle
           </div>
           <div className="sidebar__brand-copy">
             <strong>RFM Core</strong>
-            <span>{soloOperaciones ? "Operaciones" : "Administracion"}</span>
+            <span>Administración</span>
           </div>
         </div>
 
         <nav className="sidebar__nav">
-          {navigationSections.filter(section => !soloOperaciones || section.title === "Principal").map((section) => (
+          {navigationSections.map((section) => (
             <div className="sidebar__section" key={section.title}>
               <span className="sidebar__section-title">{section.title}</span>
-              {section.items.filter(item => !soloOperaciones || item.path === "/operaciones").map((item) => (
+              {section.items.map((item) => (
                 <NavLink
                   className={({ isActive }) =>
                     ['sidebar__link', isActive ? 'sidebar__link--active' : '']
@@ -64,6 +64,11 @@ export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle
         </nav>
 
         <div className="sidebar__footer">
+          <a className="sidebar__link" href="/operaciones/" aria-label="Abrir RFM Operaciones" title="Abrir RFM Operaciones">
+            <CalendarDays size={18} aria-hidden="true" />
+            <span className="sidebar__link-text">RFM Operaciones</span>
+            {!isCollapsed && <ArrowUpRight size={15} aria-hidden="true" />}
+          </a>
           <Button
             aria-label="Cerrar sesión"
             className="sidebar__logout"

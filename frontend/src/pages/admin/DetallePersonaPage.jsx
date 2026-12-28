@@ -166,7 +166,7 @@ export function DetallePersonaPage() {
             {key:'personas',header:'Personas',render:item=>item.personas},
             {key:'estado',header:'Estado',render:item=>item.activa?'Confirmada':'Cancelada'},
             {key:'total',header:'Total',render:item=>formatCurrency(item.total/100)},
-            {key:'accion',header:'Acceso',render:item=><Link className="button button--secondary" to={`/operaciones?fecha=${item.fecha}`}>Jornada</Link>},
+            {key:'accion',header:'Acceso',render:item=><a className="button button--secondary" href={`/operaciones/agenda?fecha=${item.fecha}`}>Jornada</a>},
           ]} />
         </div>
       </Card>
@@ -180,7 +180,7 @@ export function DetallePersonaPage() {
                 <li key={`${event.tipo}-${event.fecha}-${index}`}>
                   <span aria-hidden="true" />
                   <div>
-                    {event.ruta ? <Link to={event.ruta}><strong>{event.titulo}</strong></Link> : <strong>{event.titulo}</strong>}
+                    {event.ruta ? (event.ruta.startsWith("/operaciones") ? <a href={event.ruta}><strong>{event.titulo}</strong></a> : <Link to={event.ruta}><strong>{event.titulo}</strong></Link>) : <strong>{event.titulo}</strong>}
                     {event.detalle ? <p>{event.detalle}</p> : null}
                     <time>{formatDate(event.fecha)}</time>
                   </div>

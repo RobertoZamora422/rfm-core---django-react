@@ -3,7 +3,7 @@
 ## Flujo operativo implementado
 
 1. En WhatsApp el cliente conversa con atención y envía su comprobante.
-2. Caja o administración abre Operaciones > Caja > Registrar comprobante y
+2. Caja o administración abre RFM Operaciones > Caja > Registrar comprobante y
    adjunta la imagen o registra los datos manualmente.
 3. El navegador carga Tesseract (WASM) y su diccionario español desde el mismo
    servidor. Propone referencia, valor, fecha, pagador y, solamente cuando
@@ -71,14 +71,14 @@ El lanzador compila el frontend con API relativa, crea una base SQLite exclusiva
 en `.rfm-ensayo/ensayo.sqlite3`, ejecuta migraciones y crea el usuario
 `ensayo-admin` con la contraseña que el operador introduce una sola vez.
 No carga ningún archivo .env ni acepta DATABASE_URL heredada.
-En PC abrir http://127.0.0.1:8765/login. Para acceder desde el celular, identificar
+En PC abrir http://127.0.0.1:8765/operaciones/. Para acceder desde el celular, identificar
 la IPv4 privada de la PC (por ejemplo con ipconfig en Windows) e iniciar con:
 
 ```sh
 python infra/ensayo/arrancar.py --host 192.168.1.25 --no-build
 ```
 
-Reemplazar la IP con la real y abrir http://192.168.1.25:8765/login desde el
+Reemplazar la IP con la real y abrir http://192.168.1.25:8765/operaciones/ desde el
 dispositivo conectado a la misma red privada. No abrir puertos en el router.
 HTTP local solo para datos y usuarios ficticios. El servidor debe estar activo.
 El sistema limita los hosts permitidos a la IP privada indicada. Ctrl+C detiene
@@ -89,15 +89,14 @@ el servidor. SQLite de ensayo no debe usarse como base para operación real.
 Se incluye un Dockerfile multietapa en `infra/ensayo/Dockerfile` en la rama
 `desarrollo/rfm-operaciones`. El frontend y Django se sirven en el mismo origen
 con un único servicio Render Free, independiente de CORE y con autodespliegue
-desactivado. Se propone un proyecto **vacío** Neon Free, base `rfm_ensayo`
+desactivado. El ensayo usa un proyecto **independiente** Neon Free, base `rfm_ensayo`
 con credenciales de uso exclusivo. No clonar los datos de producción.
 El arranque comprueba el nombre exacto de la base y su host autorizado
 antes de ejecutar las migraciones; se identifica visualmente como ensayo, añade
 noindex y bloquea la pre-cotización pública. Los valores secretos deben quedar
 exclusivamente en la configuración del recurso de ensayo.
 
-La precondición es publicar la rama en el repositorio autorizado y confirmar
-las cuotas gratuitas. Render comparte sus horas gratuitas a nivel de workspace;
+La publicación se limita a la rama de desarrollo y a los recursos de ensayo gratuitos. Render comparte sus horas gratuitas a nivel de workspace;
 el servicio de ensayo debe permanecer suspendido cuando no se use si pudiera
 agotar el presupuesto de horas de CORE. No habilitar cron de prueba ni servicios
 facturables. El proyecto Neon debe mantener suspensión automática y cuota gratuita.

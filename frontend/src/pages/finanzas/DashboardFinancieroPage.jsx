@@ -677,7 +677,7 @@ export function DashboardFinancieroPage() {
             <div><small>Utilidad neta consolidada revisada</small><strong>{formatCurrency(summary.operaciones.consolidado.utilidad_neta)}</strong></div>
           </div>
           <p>Las cifras principales actuales corresponden a contratos. Las jornadas revisadas se agregan una sola vez en este resumen consolidado.</p>
-          <Link to="/operaciones">Revisar jornadas</Link>
+          <a href="/operaciones/agenda">Revisar jornadas</a>
         </Card>
       )}
 
