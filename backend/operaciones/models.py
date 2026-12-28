@@ -6,14 +6,16 @@ from django.db import models as m
 
 class Jornada(m.Model):
     fecha = m.DateField(unique=True)
-    aforo = m.PositiveSmallIntegerField()
+    # Valor histórico de la regla retirada; no interviene en ninguna decisión.
+    aforo_anterior = m.PositiveSmallIntegerField(null=True, blank=True, editable=False)
+    umbral_alerta = m.PositiveSmallIntegerField(default=250)
     edicion = m.CharField(max_length=32, default="Institucional")
     cierre = m.JSONField(null=True, blank=True)
     conciliada = m.BooleanField(default=False)
     nota_conciliacion = m.TextField(blank=True)
     class Meta:
         constraints = [
-            m.CheckConstraint(condition=m.Q(aforo__gte=1, aforo__lte=450), name="op_aforo_valido"),
+            m.CheckConstraint(condition=m.Q(umbral_alerta__gte=1), name="op_umbral_alerta_valido"),
         ]
 
 
@@ -24,6 +26,7 @@ class Reserva(m.Model):
     contacto = m.ForeignKey("negocio.Persona", on_delete=m.PROTECT, null=True, blank=True)
     responsable = m.CharField(max_length=100)
     hora = m.TimeField(null=True, blank=True)
+    hora_fin = m.TimeField(null=True, blank=True)
     menu = m.CharField(max_length=100)
     mesa = m.CharField(max_length=60, blank=True)
     personas = m.PositiveSmallIntegerField()
@@ -41,9 +44,10 @@ class Reserva(m.Model):
     class Meta:
         indexes = [m.Index(fields=["jornada", "activa"])]
         constraints = [
-            m.CheckConstraint(condition=m.Q(personas__gte=1, personas__lte=450,
+            m.CheckConstraint(condition=m.Q(personas__gte=1,
                  cobrables__gte=m.F("personas"),
                  puestos__gte=m.F("cobrables"), tarifa__gt=0), name="op_grupo_valido"),
+            m.CheckConstraint(condition=m.Q(hora_fin__isnull=True) | (m.Q(hora__isnull=False) & ~m.Q(hora=m.F("hora_fin"))), name="op_horas_distintas"),
         ]
 
     @property

@@ -21,8 +21,15 @@ BANCOS = ["Pichincha", "Guayaquil", "Pacífico", "Produbanco", "Austro", "Efecti
 
 
 class JornadaInput(s.Serializer):
-    aforo = s.IntegerField(min_value=1, max_value=450)
+    umbral_alerta = s.IntegerField(min_value=1, max_value=32767, default=250)
     edicion = s.ChoiceField(choices=EDICIONES)
+
+
+class PrevisualizarOcupacionInput(s.Serializer):
+    personas = s.IntegerField(min_value=1, max_value=32767)
+    hora = s.TimeField(required=False, allow_null=True)
+    hora_fin = s.TimeField(required=False, allow_null=True)
+    reserva = s.IntegerField(required=False, min_value=1)
 
 
 class MovimientoInput(s.Serializer):
@@ -44,8 +51,9 @@ class GrupoInput(s.Serializer):
     contacto = s.PrimaryKeyRelatedField(queryset=Persona.objects.all(), required=False, allow_null=True)
     telefono_contacto = TelefonoContacto(max_length=30, required=False, allow_blank=True)
     hora = s.TimeField(required=False, allow_null=True)
+    hora_fin = s.TimeField(required=False, allow_null=True)
     menu = s.CharField(max_length=100)
-    personas = s.IntegerField(min_value=1, max_value=450)
+    personas = s.IntegerField(min_value=1, max_value=32767)
     tarifa = s.IntegerField(min_value=1, max_value=1000000)
 
 
@@ -66,7 +74,8 @@ class EdicionInput(s.Serializer):
     contacto = s.PrimaryKeyRelatedField(queryset=Persona.objects.all(), required=False, allow_null=True)
     telefono_contacto = TelefonoContacto(max_length=30, required=False, allow_blank=True)
     hora = s.TimeField(required=False, allow_null=True)
-    personas = s.IntegerField(min_value=1, max_value=450, required=False)
+    hora_fin = s.TimeField(required=False, allow_null=True)
+    personas = s.IntegerField(min_value=1, max_value=32767, required=False)
     cocina = s.BooleanField(default=False)
     identificacion = s.RegexField(r"^(?:[0-9]{10}|[0-9]{13})$", allow_blank=True, required=False)
     nombres_factura = s.CharField(max_length=150, allow_blank=True, required=False)
@@ -81,7 +90,7 @@ class MesaInput(s.Serializer):
 
 class EntradaInput(s.Serializer):
     intento = s.UUIDField()
-    cantidad = s.IntegerField(min_value=1, max_value=450)
+    cantidad = s.IntegerField(min_value=1, max_value=32767)
 
 
 class MotivoInput(s.Serializer):

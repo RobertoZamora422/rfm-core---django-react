@@ -7,7 +7,7 @@ Esta rama integra jornadas compartidas dentro de CORE mediante una app Django
 Se reutilizan autenticación, personas, navegación, indicadores y reportes.
 Los clientes con reservas confirmadas (incluidas las posteriormente canceladas)
 aparecen en el repositorio de personas. Una jornada representa una fecha
-operativa, un aforo (hasta 450) y una edición. No se crean cotizaciones ni
+operativa, un umbral de advertencia por concurrencia (inicialmente 250; no un aforo máximo) y una edición. No se crean cotizaciones ni
 contratos por cada grupo de una cena compartida.
 
 No publicar, ejecutar migraciones ni conectar cuentas, WhatsApp o datos reales en
@@ -19,8 +19,8 @@ de infraestructura de pago para el funcionamiento implementado.
 
 - Atención y caja registran comprobantes con alias del banco y referencia. Caja
   verifica el ingreso; atención confirma una reserva sobre un movimiento
-  verificado con cupo disponible. El primer abono aceptado basta.
-- Fecha, cupo, cierre de cocina, edición, menú, responsables, cantidad, saldos,
+  verificado. El primer abono aceptado basta salvo las reglas especiales de reservas del mismo día.
+- Fecha, horario previsto, advertencia de concurrencia, cierre de cocina, edición, menú, responsables, cantidad, saldos,
   datos pendientes, mensajes y pases versionados se administran por jornada.
 - Las reservas del propio día exigen autorización administrativa, cocina y pago
   completo. Los saldos pendientes no liberan reservas. El cierre protege la

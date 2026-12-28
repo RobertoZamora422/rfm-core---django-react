@@ -23,14 +23,37 @@ const currency = n => new Intl.NumberFormat('es-EC',{style:'currency',currency:'
 const money = n => Math.round(Number(n)*100)
 const textField = (name,label,value='',type='text',required=true,extra={}) => ({name,label,value,type,required,...extra})
 const checkbox = (name,label) => ({name,label,type:'checkbox',value:false})
-const numberField = (name,label,value,min=1,max=450,step=1) => textField(name,label,value,'number',true,{min,max,step})
+const numberField = (name,label,value,min=1,max=32767,step=1) => textField(name,label,value,'number',true,{min,max,step})
 const selectField = (name,label,options,value=options[0]?.value??options[0]??'') => ({name,label,options,value,type:'select',required:true})
 const endpoint = fecha => '/operaciones/jornadas/'+fecha+'/'
-const pendingLabel = s => ({sin_cupo:'No hay cupo suficiente. Se conservó el pago sin aplicar.',fecha_pasada:'La jornada ya pasó; revisa el pago.',requiere_autorizacion_pago_total_y_cocina:'Para hoy se requiere autorización de administración, cocina y pago completo.',requiere_cocina:'Falta la autorización de cocina.',ya_aplicado:'Este movimiento ya estaba aplicado.'})[s]
+const pendingLabel = s => ({sin_cupo:'En revisión: abono pendiente por la antigua regla de cupo. Puede aplicarse si corresponde.',fecha_pasada:'La jornada ya pasó; revisa el pago.',requiere_autorizacion_pago_total_y_cocina:'Para hoy se requiere autorización de administración, cocina y pago completo.',requiere_cocina:'Falta la autorización de cocina.',ya_aplicado:'Este movimiento ya estaba aplicado.'})[s]
+
+const alertaOcupacion = o => {
+  if (!o || !['prevista','posible'].includes(o.estado)) return ''
+  const seguro=o.estado==='prevista', cantidad=seguro?o.pico_previsto:o.pico_posible
+  const momento=seguro?o.momento_previsto:o.momento_posible
+  return `Advertencia: ${cantidad} personas ${seguro?'previstas simultáneamente':'podrían coincidir'}${momento?' el '+momento.slice(8,10)+'/'+momento.slice(5,7)+' a las '+momento.slice(11,16):''} (referencia: ${o.umbral}). Revisar con Administración; no bloquea reservas.`
+}
 
 function FormDialog({ spec, busy, failure, close, submit }) {
+  const [draft,setDraft]=useState(()=>Object.fromEntries((spec?.fields??[]).map(f=>[f.name,f.value])))
+  const [preview,setPreview]=useState(null)
+  useEffect(()=>{
+    const n=Number(draft.personas)
+    if(!spec?.preview||!Number.isInteger(n)||n<1||n>32767)return
+    let cancelled=false
+    const timer=window.setTimeout(async()=>{
+      try {
+        const res=await apiClient.get(spec.preview.base,{params:{previsualizar:'1',personas:n,
+          ...(draft.hora?{hora:draft.hora}:{}),...(draft.hora_fin?{hora_fin:draft.hora_fin}:{}),
+          ...(spec.preview.reserva?{reserva:spec.preview.reserva}:{})}})
+        if(!cancelled)setPreview(res.data)
+      }catch{if(!cancelled)setPreview(null)}
+    },250)
+    return ()=>{cancelled=true;window.clearTimeout(timer)}
+  },[spec,draft.personas,draft.hora,draft.hora_fin])
   return <Modal isOpen={Boolean(spec)} onClose={close} title={spec?.title??''}>
-    {spec && <form className="op-form" onSubmit={e=>{
+    {spec && <form className="op-form" onChange={e=>{if(spec.preview&&['personas','hora','hora_fin'].includes(e.target.name)){setPreview(null);setDraft(d=>({...d,[e.target.name]:e.target.value}))}}} onSubmit={e=>{
       e.preventDefault()
       const data = new FormData(e.currentTarget)
       const values = Object.fromEntries(spec.fields.map(f=>[f.name,f.type==='checkbox'?data.has(f.name):data.get(f.name)]))
@@ -44,6 +67,7 @@ function FormDialog({ spec, busy, failure, close, submit }) {
         </select>: f.type==='checkbox'? <><input name={f.name} type="checkbox" defaultChecked={f.value} required={f.required}/><span>{f.label}</span></>:
           <input className="field__control" name={f.name} type={f.type} required={f.required} defaultValue={f.value??''} min={f.min} max={f.max} step={f.step} autoComplete="off"/>}
       </label>)}
+      {alertaOcupacion(preview)&&<div className="op-capacity-alert" aria-live="polite">{alertaOcupacion(preview)}</div>}
       {failure&&<p className="op-error" role="alert">{failure}</p>}
       <Button type="submit" isLoading={busy}>{spec.button??'Guardar'}</Button>
     </form>}
@@ -104,7 +128,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
   const groupUrl=(r,action)=>base+'grupos/'+r.id+'/'+action+'/'
   function open(s){setFailure('');setStatus('');setSpec(s)}
   const post=(url,body)=>apiClient.post(url,body)
-  const simple=(title,url,fields,note,convert=v=>v)=>open({title,fields,note,run:v=>post(url,convert(v))})
+  const simple=(title,url,fields,note,convert=v=>v,preview=null)=>open({title,fields,note,preview,run:v=>post(url,convert(v))})
   const close=()=>{if(!submitLock.current)setSpec(null)}
   async function submit(values){
     if(submitLock.current||!spec)return
@@ -113,14 +137,16 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
     try{
       const res=await spec.run(values)
       setSpec(null)
-      setStatus(pendingLabel(res?.data?.resultado)??'Operación guardada correctamente.')
+      const warning=alertaOcupacion(res?.data?.ocupacion)
+      setStatus(pendingLabel(res?.data?.resultado)??('Operación guardada correctamente.'+(warning?' '+warning:'')))
       await load()
     }catch(e){setFailure(getApiErrorMessage(e))}
     finally{submitLock.current=false;setBusy(false)}
   }
   function config(){
-    open({title:'Configurar jornada',fields:[numberField('aforo','Puestos disponibles',active?.aforo??100),selectField('edicion','Edición del pase',editions,active?.edicion??(fecha.slice(5,7)==='12'?'Navideña':'Institucional'))],
-      run:v=>apiClient.put(base,{aforo:Number(v.aforo),edicion:v.edicion})})
+    open({title:'Configurar jornada',fields:[numberField('umbral_alerta','Umbral de advertencia simultánea (personas)',active?.umbral_alerta??250),selectField('edicion','Edición del pase',editions,active?.edicion??(fecha.slice(5,7)==='12'?'Navideña':'Institucional'))],
+      note:'Este valor es una referencia operativa para administración, no un aforo máximo ni un bloqueo de reservas.',
+      run:v=>apiClient.put(base,{umbral_alerta:Number(v.umbral_alerta),edicion:v.edicion})})
   }
   const unassigned = movs.filter(m=>m.verificado)
   const options=unassigned.map(m=>({value:m.id,label:currency(m.valor)+' · '+m.pagador+' · '+m.cuenta+' '+m.referencia}))
@@ -150,12 +176,13 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       selectField('movimiento','Primer abono verificado',options),
       textField('grupo','Nombre del grupo (opcional)','','text',false),textField('responsable','Responsable'),
       textField('telefono_contacto','Celular del responsable (opcional; vincula o crea la persona en CORE)','','tel',false),
-      numberField('personas','Personas',1),textField('hora','Hora aproximada','','time',false),
+      numberField('personas','Personas',1),textField('hora','Hora aproximada de llegada','','time',false),
+      textField('hora_fin','Hora prevista de salida (opcional)','','time',false),
       textField('menu','Menú','Cena'),numberField('tarifa','Precio por persona ($)',21,0.01,10000,0.01),
       ...(fecha===hoy||active?.cierre?[checkbox('cocina','Cocina y montaje confirmaron disponibilidad')]:[]),
       ...(fecha===hoy?[checkbox('autorizacion','Administración autorizó la reserva para hoy')]:[])
-    ],'El cupo se vuelve a comprobar al confirmar. Si no alcanza, el abono se conserva por resolver.',
-    v=>({...v,movimiento:Number(v.movimiento),personas:Number(v.personas),tarifa:money(v.tarifa),hora:v.hora||null}))
+    ],'Si los grupos podrían coincidir por encima del umbral, se mostrará una advertencia sin bloquear. Una salida anterior a la llegada corresponde al día siguiente.',
+    v=>({...v,movimiento:Number(v.movimiento),personas:Number(v.personas),tarifa:money(v.tarifa),hora:v.hora||null,hora_fin:v.hora_fin||null}),{base})
   }
   function abonar(r){
     simple('Aplicar abono a '+r.grupo,groupUrl(r,'abonar'),[selectField('movimiento','Movimiento verificado',options)],
@@ -165,7 +192,8 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
     simple('Editar '+r.grupo,groupUrl(r,'editar'),[
       textField('grupo','Grupo',r.nombre_grupo,'text',false),textField('responsable','Responsable',r.responsable),
       textField('telefono_contacto','Celular del responsable (opcional)',r.telefono_contacto??'','tel',false),
-      numberField('personas','Personas',r.personas),textField('hora','Hora',r.hora?.slice(0,5)??'','time',false),
+      numberField('personas','Personas',r.personas),textField('hora','Hora aproximada de llegada',r.hora?.slice(0,5)??'','time',false),
+      textField('hora_fin','Hora prevista de salida (opcional)',r.hora_fin?.slice(0,5)??'','time',false),
       ...(active.cierre?[checkbox('cocina','Cocina autorizó este aumento, si corresponde')]:[]),
       textField('identificacion','Cédula o RUC',r.identificacion,'text',false),
       textField('nombres_factura','Nombres o razón social',r.nombres_factura,'text',false),
@@ -173,7 +201,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       textField('telefono_factura','Teléfono',r.telefono_factura,'tel',false),
       textField('correo_factura','Correo',r.correo_factura,'email',false),
     ],active.cierre?'Cocina cerrada: las bajas no reducen los cubiertos previamente comprometidos.':'Cocina abierta: una baja aceptada recalcula el valor.',
-      v=>({...v,revision:r.revision,personas:Number(v.personas),hora:v.hora||null}))
+      v=>({...v,revision:r.revision,personas:Number(v.personas),hora:v.hora||null,hora_fin:v.hora_fin||null}),{base,reserva:r.id})
   }
   function enter(r){
     const intento=crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>((i===6?(v&15)|64:i===8?(v&63)|128:v).toString(16).padStart(2,'0'))).join('').replace(/^(........)(....)(....)(....)/,'$1-$2-$3-$4-')
@@ -204,7 +232,8 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         aria-pressed={fecha===d.fecha} className={fecha===d.fecha?'active':''} onClick={()=>setFecha(d.fecha)}>
         <small>{dateLabel(d.fecha,{weekday:'short'})}</small><strong>{d.fecha.slice(-2)}</strong><span>{d.grupos} grupos</span>
         <small className="op-week__guests">{d.personas??0} pers.</small>
-        {cashView&&d.por_revisar>0&&<small>{d.por_revisar} por revisar</small>}</button>)}</div>
+        {cashView&&d.por_revisar>0&&<small>{d.por_revisar} por revisar</small>}
+        {d.ocupacion?.estado && d.ocupacion.estado!=='normal'&&<small className="op-week-alert">Revisar coincidencia</small>}</button>)}</div>
     </Card>
     {error&&<p className="op-error" role="alert">{error} <button onClick={load}>Reintentar</button></p>}
     {status&&<p className="op-note" role="status">{status}</p>}
@@ -230,10 +259,12 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       <Card className="op-summary">
         <div className="op-line"><h2>{dateLabel(fecha)}</h2>{admin&&<Button variant="secondary" onClick={config}>Configurar</Button>}</div>
         <div className="op-metrics"><div><small>Grupos confirmados</small><strong>{groups.length}</strong></div><div><small>Personas previstas</small><strong>{active.personas}</strong></div>
-          <div><small>{tab==='Puerta'?'Ingresaron':'Puestos libres'}</small><strong>{tab==='Puerta'?total('ingresados'):active.libres}</strong></div>
+          <div><small>{tab==='Puerta'?'Ingresaron':'Pico simultáneo posible'}</small><strong>{tab==='Puerta'?total('ingresados'):active.ocupacion?.pico_posible??'—'}</strong></div>
           {cash&&['Agenda','Caja'].includes(tab)&&<><div><small>Cobrado</small><strong>{currency(total('pagado'))}</strong></div><div><small>Por cobrar</small><strong>{currency(total('saldo'))}</strong></div></>}
           {tab==='Servicio'&&<div><small>Platos comprometidos</small><strong>{total('cobrables')}</strong></div>}</div>
+        {tab!=='Puerta'&&active.ocupacion&&<div className="op-occupancy-detail"><small>Referencia de advertencia: {active.ocupacion.umbral} personas simultáneas.</small>{active.ocupacion.grupos_horario_incompleto>0&&<small>{active.ocupacion.grupos_horario_incompleto} grupo(s) con horario incompleto. La coincidencia es estimada; confirma entradas y salidas.</small>}</div>}
       </Card>
+      {alertaOcupacion(active.ocupacion)&&<div className="op-capacity-alert" role="alert">{alertaOcupacion(active.ocupacion)}</div>}
       <Card>
         <div className="op-line"><h2>{tab==='Puerta'?'Recepción':tab==='Servicio'?'Cocina y montaje':'Grupos confirmados'}</h2>
           <div className="op-actions">
@@ -255,7 +286,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         </div>
         {!shown.length&&<p>No hay grupos coincidentes.</p>}
         {shown.map(r=><article className="op-row op-group" key={r.id}>
-          <div className="op-group-main"><strong>{r.grupo}</strong><small>{r.hora?.slice(0,5)??'Sin hora'} · {r.personas} personas · Mesa {r.mesa||'por asignar'}</small>
+          <div className="op-group-main"><strong>{r.grupo}</strong><small>{r.hora?.slice(0,5)??'Sin hora'}{r.hora_fin?' – '+r.hora_fin.slice(0,5)+(r.hora_fin<r.hora?' (+1 día)':''):''} · {r.personas} personas · Mesa {r.mesa||'por asignar'}</small>
             {tab==='Puerta'&&<><small>Código {r.codigo}</small><progress value={r.ingresados} max={r.personas}/><small>{r.ingresados} dentro · faltan {r.personas-r.ingresados}</small></>}
             {tab==='Servicio'&&<small>{r.menu} · {r.cobrables} platos</small>}
             {(cashView||attentionView)&&<><small>Responsable: {r.responsable||'Por confirmar'}</small><div className="op-statusbar">

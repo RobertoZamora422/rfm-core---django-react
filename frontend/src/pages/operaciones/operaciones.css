@@ -49,3 +49,7 @@
 @media(max-width:520px){.op-bank-columns{grid-template-columns:1fr}}
 
 @media(max-width:520px){.op-tabbar{flex-wrap:nowrap;gap:5px}.op-tab{flex:1;min-width:0;padding:10px 5px;font-size:.89rem}}
+
+.op-occupancy-detail{display:grid;gap:4px;margin-top:14px;color:#dceadf}
+.op-capacity-alert{background:#fff4d6;color:#734400;border:1px solid #b88e38;border-radius:10px;padding:14px 16px;font-weight:600;line-height:1.45}
+.op-week-alert{font-weight:700;text-decoration:underline;text-underline-offset:3px}

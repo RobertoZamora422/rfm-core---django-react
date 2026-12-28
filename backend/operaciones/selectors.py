@@ -2,6 +2,7 @@ from datetime import timedelta
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 from .models import Aplicacion, Aviso, Jornada, Movimiento, Reserva
+from .ocupacion import evaluar, evaluar_jornada
 
 FINANZAS = {"administracion", "caja"}
 OPERACION = FINANZAS | {"atencion"}
@@ -24,7 +25,7 @@ def fila_reserva(r, rol):
     ingresos = list(r.ingresos.all())
     entradas = sum(x.cantidad for x in ingresos if not x.corregido)
     item = dict(id=r.id, codigo=str(r.codigo), grupo=r.nombre, personas=r.personas,
-                hora=r.hora, mesa=r.mesa, activa=r.activa, version=r.version, ingresados=entradas)
+                hora=r.hora, hora_fin=r.hora_fin, mesa=r.mesa, activa=r.activa, version=r.version, ingresados=entradas)
     if rol in {"puerta", "administracion"}:
         item["tandas"] = [dict(id=x.id, cantidad=x.cantidad, instante=x.instante)
                           for x in ingresos if not x.corregido]
@@ -58,13 +59,14 @@ def fila_reserva(r, rol):
 def semana(fecha, rol):
     inicio = fecha-timedelta(days=fecha.weekday())
     js = {j.fecha: j for j in Jornada.objects.filter(
-        fecha__range=[inicio, inicio+timedelta(days=6)]).prefetch_related(
+        fecha__range=[inicio-timedelta(days=1), inicio+timedelta(days=7)]).prefetch_related(
             Prefetch("reservas", queryset=base_reservas()))}
     pendientes = {}
     if rol in FINANZAS:
         for m in Movimiento.objects.filter(aplicacion__isnull=True,
             jornada_sugerida__range=[inicio, inicio+timedelta(days=6)]).only("jornada_sugerida"):
             pendientes[m.jornada_sugerida] = pendientes.get(m.jornada_sugerida, 0)+1
+    todas = [r for j in js.values() for r in j.reservas.all() if r.activa]
     out = []
     for i in range(7):
         dia = inicio+timedelta(days=i)
@@ -73,7 +75,7 @@ def semana(fecha, rol):
         if j:
             rs = [r for r in j.reservas.all() if r.activa]
             row.update(grupos=len(rs), personas=sum(r.personas for r in rs),
-                       libres=j.aforo-sum(r.puestos for r in rs))
+                       ocupacion=evaluar(dia, j.umbral_alerta, todas))
             if rol in FINANZAS:
                 row["saldo"] = sum(max(r.total-sum(a.movimiento.valor for a in r.abonos.all()), 0)
                                    for r in rs)
@@ -90,9 +92,9 @@ def jornada(fecha, rol):
         return {"fecha": fecha, "configurada": False, "grupos": []}
     rs = list(j.reservas.all())
     activos = [r for r in rs if r.activa]
-    data = dict(fecha=fecha, configurada=True, aforo=j.aforo, edicion=j.edicion,
+    data = dict(fecha=fecha, configurada=True, umbral_alerta=j.umbral_alerta, edicion=j.edicion,
                 cierre=j.cierre if rol in FINANZAS | {"servicio"} else bool(j.cierre),
-                libres=j.aforo-sum(r.puestos for r in activos),
+                ocupacion=evaluar_jornada(j, activos),
                 personas=sum(r.personas for r in activos),
                 grupos=[fila_reserva(r, rol) for r in (rs if rol in FINANZAS else activos)])
     if rol in FINANZAS:

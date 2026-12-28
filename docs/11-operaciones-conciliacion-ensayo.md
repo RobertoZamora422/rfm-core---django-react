@@ -24,7 +24,7 @@
    previos, los nuevos, el motivo, operador y fecha. No se modifican pagos
    verificados.
 8. Confirmar un grupo consume el movimiento verificado, aplica las reglas
-   de fecha, aforo, cocina y pago. Se prepara un mensaje de confirmación y
+   de fecha, cocina y pago y muestra la advertencia no bloqueante de concurrencia. Se prepara un mensaje de confirmación y
    otro con los campos de facturación y/o detalles de grupo faltantes.
 
 ## Alcance y decisiones

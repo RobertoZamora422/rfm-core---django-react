@@ -43,7 +43,28 @@ class Semana(Operaciones):
 
 class JornadaView(Operaciones):
     def get(self, request, fecha):
-        return Response(jornada(fecha, rol(request.user)))
+        perfil = rol(request.user)
+        if request.query_params.get("previsualizar") == "1":
+            if perfil not in FINANZAS:
+                raise PermissionDenied()
+            from types import SimpleNamespace
+            from .models import Jornada
+            from .ocupacion import evaluar_jornada
+            entrada = s.PrevisualizarOcupacionInput(data=request.query_params)
+            entrada.is_valid(raise_exception=True)
+            d = entrada.validated_data
+            j = Jornada.objects.filter(fecha=fecha).first()
+            if not j:
+                raise NotFound("Configura primero la jornada.")
+            propios = list(j.reservas.filter(activa=True).select_related("jornada"))
+            rid = d.get("reserva")
+            if rid is not None and not any(r.id == rid for r in propios):
+                raise NotFound("Reserva no encontrada en esta jornada.")
+            svc.validar_horario(d.get("hora"), d.get("hora_fin"))
+            simulado = SimpleNamespace(jornada=j, activa=True, personas=d["personas"],
+                                       hora=d.get("hora"), hora_fin=d.get("hora_fin"))
+            return Response(evaluar_jornada(j, [r for r in propios if r.id != rid] + [simulado]))
+        return Response(jornada(fecha, perfil))
 
     def put(self, request, fecha):
         if rol(request.user) not in ADMIN:
@@ -107,7 +128,9 @@ class Accion(Operaciones):
         elif accion == "cancelar":
             svc.cancelar(fecha, rid, u, **datos(s.MotivoInput, request))
         elif accion == "trasladar":
-            svc.trasladar(fecha, rid, u, **datos(s.TrasladoInput, request))
+            destino = svc.trasladar(fecha, rid, u, **datos(s.TrasladoInput, request))
+            from .ocupacion import evaluar_jornada
+            return Response({"resultado": "traslado", "ocupacion": evaluar_jornada(destino), "fecha_destino": destino.fecha})
         elif accion == "gasto":
             svc.gasto(fecha, u, **datos(s.GastoInput, request))
         elif accion == "conciliar":

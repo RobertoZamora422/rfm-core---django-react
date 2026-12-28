@@ -26,7 +26,7 @@ class OperacionesTests(APITestCase):
         self.fecha = self.hoy + timedelta(days=1)
         self.base = f"/api/operaciones/jornadas/{self.fecha}/"
         self.client.force_authenticate(self.admin)
-        self.assertEqual(self.client.put(self.base, {"aforo": 100, "edicion": "Navideña"}).status_code, 200)
+        self.assertEqual(self.client.put(self.base, {"umbral_alerta": 250, "edicion": "Navideña"}).status_code, 200)
     def operador(self, name):
         u = User.objects.create_user(username=name, password="prueba")
         u.groups.add(Group.objects.get_or_create(name="RFM "+name)[0])
@@ -41,11 +41,11 @@ class OperacionesTests(APITestCase):
             self.assertEqual(self.client.post(f"/api/operaciones/movimientos/{mid}/verificar/",
                 {"aceptado":True}, format="json").status_code, 200)
         return mid
-    def confirmar(self, ref="A1", n=17, valor=15000, tarifa=2100, mid=None, base=None, **kwargs):
+    def confirmar(self, ref="A1", n=17, valor=15000, tarifa=2100, mid=None, base=None, hora="19:30", **kwargs):
         mid = mid or self.pago(ref, valor)
         return self.client.post((base or self.base)+"confirmar/", dict(movimiento=mid, grupo="Coral",
             responsable="Persona ficticia", personas=n, menu="Navideño", tarifa=tarifa,
-            hora="19:30", **kwargs), format="json")
+            hora=hora, **kwargs), format="json")
     def coral(self):
         r = self.confirmar()
         self.assertEqual(r.data["resultado"],"confirmacion")
@@ -57,7 +57,7 @@ class OperacionesTests(APITestCase):
         r=self.confirmar(mid=mid)
         self.assertEqual(r.status_code, 409)
         self.assertFalse(Reserva.objects.exists())
-        self.assertEqual(self.client.get(self.base).data["libres"],100)
+        self.assertEqual(self.client.get(self.base).data["personas"],0)
     def test_primer_abono_y_mensajes(self):
         r=self.confirmar(valor=1)
         self.assertEqual(r.data["resultado"],"confirmacion")
@@ -92,14 +92,71 @@ class OperacionesTests(APITestCase):
         self.assertEqual(fila["saldo"],0)
         self.assertEqual(len(fila["pagos"]),2)
         self.assertEqual(Aviso.objects.filter(tipo="abono").count(),1)
-    def test_sin_cupo_conserva_movimiento(self):
-        self.confirmar(n=91)
-        p=self.pago("B1",10000)
-        r=self.confirmar(n=10,mid=p)
-        self.assertEqual(r.data["resultado"],"sin_cupo")
-        self.assertFalse(Aplicacion.objects.filter(movimiento_id=p).exists())
-        self.assertTrue(Movimiento.objects.get(pk=p).verificado)
-        self.assertEqual(self.client.get(self.base).data["libres"],9)
+    def test_umbral_no_rechaza_y_alerta_solo_si_superado(self):
+        for ref, n in (("A",150),("B",100),("C",1)):
+            r=self.confirmar(ref=ref, n=n, hora="19:30", hora_fin="22:00")
+            self.assertEqual(r.data["resultado"],"confirmacion")
+            self.assertEqual(r.data["ocupacion"]["estado"],"prevista" if ref=="C" else "normal")
+        data=self.client.get(self.base).data
+        self.assertEqual((data["personas"],data["ocupacion"]["pico_previsto"]),(251,251))
+        self.assertEqual(Aplicacion.objects.count(),3)
+        self.assertEqual(data["ocupacion"]["umbral"],250)
+        self.assertNotIn("libres",data)
+        self.assertEqual(self.client.put(self.base,{"umbral_alerta":200,"edicion":"Navideña"}).status_code,200)
+    def test_turnos_contiguos_no_alertan_por_total_del_dia(self):
+        self.confirmar(ref="A",n=200,hora="10:00",hora_fin="12:00")
+        r=self.confirmar(ref="B",n=200,hora="12:00",hora_fin="14:00")
+        self.assertEqual(r.data["resultado"],"confirmacion")
+        self.assertEqual(r.data["ocupacion"]["estado"],"normal")
+        self.assertEqual(r.data["ocupacion"]["pico_posible"],200)
+        self.assertEqual(self.client.get(self.base).data["personas"],400)
+    def test_horarios_incompletos_solo_alerta_posible(self):
+        self.confirmar(ref="A",n=160,hora="10:00")
+        r=self.confirmar(ref="B",n=120,hora="15:00")
+        o=r.data["ocupacion"]
+        self.assertEqual((o["estado"],o["pico_previsto"],o["pico_posible"]),("posible",160,280))
+        self.assertEqual(Aplicacion.objects.count(),2)
+    def test_previsualizacion_sin_escritura_y_edicion(self):
+        rid=self.confirmar(n=150,hora_fin="22:00").data["reserva_id"]
+        p=self.client.get(self.base,{"previsualizar":"1","personas":110,"hora":"20:00","hora_fin":"21:00"})
+        self.assertEqual((p.data["estado"],p.data["pico_previsto"]),("prevista",260))
+        self.assertEqual(Reserva.objects.count(),1)
+        p=self.client.get(self.base,{"previsualizar":"1","personas":260,"hora":"19:30","hora_fin":"22:00","reserva":rid})
+        self.assertEqual(p.data["pico_previsto"],260)
+        r=self.client.post(self.url(rid,"editar"),{"revision":1,"personas":260},format="json")
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.data["ocupacion"]["estado"],"prevista")
+        self.assertEqual(Reserva.objects.get(pk=rid).personas,260)
+        self.client.force_authenticate(self.operador("Puerta"))
+        self.assertEqual(self.client.get(self.base,{"previsualizar":"1","personas":1}).status_code,403)
+    def test_traslado_no_bloquea_por_umbral(self):
+        rid=self.confirmar(n=200,hora_fin="22:00").data["reserva_id"]
+        otra=self.fecha+timedelta(days=1)
+        base=f"/api/operaciones/jornadas/{otra}/"
+        self.client.put(base,{"umbral_alerta":250,"edicion":"Especial"})
+        self.confirmar(ref="otro",n=100,base=base,hora_fin="22:00")
+        r=self.client.post(self.url(rid,"trasladar"),{"nueva":str(otra),"motivo":"Acuerdo"},format="json")
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.data["ocupacion"]["estado"],"prevista")
+        self.assertEqual(Reserva.objects.get(pk=rid).jornada.fecha,otra)
+        self.assertEqual(Aplicacion.objects.count(),2)
+    def test_fin_siguiente_dia_y_coincidencia_entre_jornadas(self):
+        self.confirmar(n=200,hora="23:00",hora_fin="02:00")
+        otra=self.fecha+timedelta(days=1)
+        base=f"/api/operaciones/jornadas/{otra}/"
+        self.client.put(base,{"umbral_alerta":250,"edicion":"Especial"})
+        r=self.confirmar(ref="B",n=80,base=base,hora="00:30",hora_fin="01:30")
+        self.assertEqual(r.data["ocupacion"]["pico_previsto"],280)
+        self.assertEqual(self.client.get(self.base).data["ocupacion"]["estado"],"prevista")
+    def test_horario_invalido_no_aplica_pago(self):
+        r=self.confirmar(hora="19:30",hora_fin="19:30")
+        self.assertEqual(r.status_code,400)
+        self.assertFalse(Aplicacion.objects.exists())
+        self.assertEqual(Movimiento.objects.count(),1)
+    def test_reserva_individual_superior_a_la_antigua_cifra(self):
+        r=self.confirmar(n=451,hora_fin="22:00")
+        self.assertEqual(r.data["resultado"],"confirmacion")
+        self.assertEqual(r.data["ocupacion"]["pico_previsto"],451)
     def test_cierre_reduccion_y_control_version(self):
         rid=self.coral()
         self.assertEqual(self.client.post(self.url(rid,"editar"),{"revision":1,"personas":15},format="json").status_code,200)
@@ -140,9 +197,9 @@ class OperacionesTests(APITestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.data["user"]["rol_operaciones"],"caja")
         self.assertFalse(response.data["user"]["is_staff"])
-    def test_mismo_dia_exige_cupo_y_tres_condiciones(self):
+    def test_mismo_dia_exige_tres_condiciones(self):
         base=f"/api/operaciones/jornadas/{self.hoy}/"
-        self.client.put(base,{"aforo":5,"edicion":"Institucional"})
+        self.client.put(base,{"umbral_alerta":5,"edicion":"Institucional"})
         p=self.pago("P1",10500)
         self.assertIn("requiere_autorizacion",self.confirmar(base=base,n=5,mid=p).data["resultado"])
         self.assertEqual(self.confirmar(base=base,n=5,mid=p,cocina=True,autorizacion=True).data["resultado"],"confirmacion")
@@ -162,10 +219,10 @@ class OperacionesTests(APITestCase):
         rid=self.coral()
         siguiente=self.fecha+timedelta(days=1)
         base=f"/api/operaciones/jornadas/{siguiente}/"
-        self.client.put(base,{"aforo":40,"edicion":"Especial"})
+        self.client.put(base,{"umbral_alerta":40,"edicion":"Especial"})
         self.assertEqual(self.client.post(self.url(rid,"trasladar"),{"nueva":str(siguiente),"motivo":"Acuerdo"},format="json").status_code,200)
         self.assertEqual(Aplicacion.objects.count(),1)
-        self.assertEqual(self.client.get(self.base).data["libres"],100)
+        self.assertEqual(self.client.get(self.base).data["personas"],0)
         self.assertEqual(self.client.post(base+f"grupos/{rid}/cancelar/",{"motivo":"Acuerdo"}).status_code,200)
         self.assertEqual(self.client.get(base).data["grupos"][0]["pagado"],15000)
     def test_core_incluye_solo_jornadas_revisadas_gasto_unico(self):
@@ -220,13 +277,17 @@ class ConcurrenciaPostgres(TransactionTestCase):
             resultados=[f.result(timeout=30) for f in [pool.submit(trabajar,fn) for fn in operaciones]]
         self.assertEqual(len({p for p,_ in resultados}),len(operaciones))
         return [r for _,r in resultados]
-    def test_cupo_simultaneo(self):
+    def test_concurrentes_aceptan_ambos_y_alertan(self):
         svc.aplicar(self.fecha,self.movimiento("A"),self.u,grupo=self.grupo(91))
         a,b=self.movimiento("B"),self.movimiento("C")
         res=self.paralelo(lambda:svc.aplicar(self.fecha,a,self.u,grupo=self.grupo(9)),
                           lambda:svc.aplicar(self.fecha,b,self.u,grupo=self.grupo(9)))
-        self.assertEqual(sorted(r["resultado"] for r in res),["confirmacion","sin_cupo"])
-        self.assertEqual(svc.libres(self.j),0)
+        self.assertEqual([r["resultado"] for r in res],["confirmacion","confirmacion"])
+        from .ocupacion import evaluar_jornada
+        self.assertEqual(Reserva.objects.count(),3)
+        self.assertEqual(Aplicacion.objects.count(),3)
+        self.assertEqual(evaluar_jornada(self.j)["estado"],"posible")
+        self.assertEqual(evaluar_jornada(self.j)["pico_posible"],109)
     def test_pago_simultaneo_distintas_jornadas(self):
         otra=self.fecha+timedelta(days=1)
         svc.configurar(otra,self.u,100,"Institucional")

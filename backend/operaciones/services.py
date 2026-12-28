@@ -1,4 +1,4 @@
-"""Cada operación que cambia cupos toma primero el bloqueo de jornada."""
+"""Cada operación sobre reservas toma primero el bloqueo de jornada."""
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -16,17 +16,17 @@ class Conflicto(APIException):
     default_detail = "La información cambió. Actualiza la jornada."
 
 
-def libres(j):
-    return j.aforo - Reserva.objects.filter(jornada=j, activa=True).aggregate(
-        total=Sum("puestos", default=0))["total"]
-
-
 def pagado(r):
     return r.abonos.aggregate(total=Sum("movimiento__valor", default=0))["total"]
 
 
 def ingresados(r):
     return r.ingresos.filter(corregido=False).aggregate(total=Sum("cantidad", default=0))["total"]
+
+
+def validar_horario(hora, hora_fin):
+    if hora_fin is not None and (hora is None or hora_fin == hora):
+        raise ValidationError({"hora_fin": "Indica una hora de llegada y una salida distinta; una salida anterior corresponde al día siguiente."})
 
 
 def enlazar_contacto(datos, responsable):
@@ -127,21 +127,20 @@ def resumen_cliente(r):
 
 
 @transaction.atomic
-def configurar(fecha, user, aforo, edicion):
-    j, nuevo = Jornada.objects.get_or_create(fecha=fecha, defaults={"aforo": aforo, "edicion": edicion})
+def configurar(fecha, user, umbral_alerta, edicion):
+    j, nuevo = Jornada.objects.get_or_create(fecha=fecha, defaults={"umbral_alerta": umbral_alerta, "edicion": edicion})
     j = obtener_jornada(fecha)
-    if aforo < j.aforo-libres(j):
-        raise Conflicto("El aforo no puede quedar por debajo de puestos comprometidos.")
     cambio = j.edicion != edicion
-    j.aforo, j.edicion = aforo, edicion
-    j.save(update_fields=["aforo", "edicion"])
+    anterior = j.umbral_alerta
+    j.umbral_alerta, j.edicion = umbral_alerta, edicion
+    j.save(update_fields=["umbral_alerta", "edicion"])
     if cambio:
         for r in Reserva.objects.select_for_update().filter(jornada=j, activa=True):
             r.version += 1
             r.revision += 1
             r.save(update_fields=["version", "revision"])
             datos_pase(r)
-    bitacora(j, user, "crear_jornada" if nuevo else "configurar_jornada")
+    bitacora(j, user, "crear_jornada" if nuevo else "configurar_jornada", umbral_anterior=anterior, umbral_alerta=umbral_alerta)
     return j
 
 
@@ -196,13 +195,12 @@ def aplicar(fecha, mid, user, *, rid=None, grupo=None, autorizacion=False, cocin
         n = grupo["personas"]
         if fecha < hoy:
             return pendiente("fecha_pasada")
-        if n > libres(j):
-            return pendiente("sin_cupo")
         if fecha == hoy and not (user.is_staff and autorizacion and cocina
                                  and m.valor >= n * grupo["tarifa"]):
             return pendiente("requiere_autorizacion_pago_total_y_cocina")
         if j.cierre is not None and not cocina:
             return pendiente("requiere_cocina")
+        validar_horario(grupo.get("hora"), grupo.get("hora_fin"))
         enlazar_contacto(grupo, grupo["responsable"])
         r = Reserva.objects.create(jornada=j, puestos=n, cobrables=n, **grupo)
         tipo = "confirmacion"
@@ -214,7 +212,11 @@ def aplicar(fecha, mid, user, *, rid=None, grupo=None, autorizacion=False, cocin
     aviso(r, f"pago:{app.id}", tipo, f"Recibimos {dinero(m.valor)}. " + resumen_cliente(r))
     if tipo == "confirmacion":
         datos_pase(r)
-    return {"resultado": tipo, "reserva_id": r.id}
+    result = {"resultado": tipo, "reserva_id": r.id}
+    if tipo == "confirmacion":
+        from .ocupacion import evaluar_jornada
+        result["ocupacion"] = evaluar_jornada(j)
+    return result
 
 
 @transaction.atomic
@@ -224,8 +226,9 @@ def editar(fecha, rid, user, revision, datos, cocina=False):
     if r.revision != revision:
         raise Conflicto("Otro usuario actualizó el grupo; vuelve a abrirlo.")
     n = datos.get("personas", r.personas)
-    if n < ingresados(r) or n > libres(j) + r.puestos:
-        raise Conflicto("La cantidad supera el cupo o es menor al ingreso registrado.")
+    if n < ingresados(r):
+        raise Conflicto("La cantidad no puede ser menor al ingreso registrado.")
+    validar_horario(datos.get("hora", r.hora), datos.get("hora_fin", r.hora_fin))
     if j.cierre is not None and n > r.personas and not cocina:
         raise Conflicto("Consulta a cocina y montaje antes de aumentar.")
     cambio = any(datos.get(k, getattr(r, k)) != getattr(r, k)
@@ -335,8 +338,8 @@ def trasladar(fecha, rid, user, nueva, motivo):
         raise NotFound("Configura ambas jornadas.")
     origen, destino = js[fecha], js[nueva]
     r = obtener_reserva(origen, rid)
-    if ingresados(r) or destino.cierre is not None or libres(destino) < r.personas:
-        raise Conflicto("El traslado requiere cupo completo, cocina abierta y ningún ingreso.")
+    if ingresados(r) or destino.cierre is not None:
+        raise Conflicto("El traslado requiere cocina abierta y ningún ingreso.")
     bitacora(origen, user, "traslado_salida", r, destino=nueva.isoformat(), motivo=motivo)
     r.jornada, r.mesa = destino, ""
     r.puestos = r.cobrables = r.personas
@@ -349,6 +352,7 @@ def trasladar(fecha, rid, user, nueva, motivo):
     bitacora(destino, user, "traslado_entrada", r, motivo=motivo)
     aviso(r, f"traslado:{r.revision}", "cambio", "Confirmamos el cambio de fecha. " + resumen_cliente(r))
     datos_pase(r)
+    return destino
 
 
 @transaction.atomic

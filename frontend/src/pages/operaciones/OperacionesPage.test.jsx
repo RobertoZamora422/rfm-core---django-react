@@ -13,9 +13,9 @@ function CurrentLocation() {
   const location = useLocation()
   return <div data-testid="ruta">{location.pathname}{location.search}</div>
 }
-function renderPage(rol, initial='/operaciones/', authenticated=true){
+function renderPage(rol, initial='/operaciones/', authenticated=true, ocupacion=null){
   apiClient.get.mockImplementation(async url=>({data:url.includes('/semana/')?{hoy:fecha,dias:[{fecha,grupos:1,personas:17}]}:url.includes('/movimientos/')||url.includes('/extractos/')?[]:{
-    fecha,configurada:true,aforo:100,libres:83,personas:17,edicion:'Navideña',
+    fecha,configurada:true,umbral_alerta:250,ocupacion:ocupacion??{umbral:250,pico_previsto:17,pico_posible:17,estado:'normal',grupos_horario_incompleto:1},personas:17,edicion:'Navideña',
     grupos:[rol==='puerta'?grupo:{...grupo,responsable:'Responsable prueba',total:35700,pagado:15000,saldo:20700,tarifa:2100,menu:'Navideño',cobrables:17,avisos:[],faltantes:[]}],
   }}))
   return render(<AuthContext.Provider value={{isAuthenticated:authenticated,isCheckingSession:false,login:vi.fn(),logout:vi.fn(),user:authenticated?{username:'usuario-ensayo',rol_operaciones:rol,is_staff:rol==='administracion'}:null}}>
@@ -89,6 +89,22 @@ describe('Aplicación independiente de Operaciones',()=>{
     expect(screen.queryByText('Coral')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Filtrar grupos'),{target:{value:'saldo'}})
     expect(screen.getByText('Coral')).toBeInTheDocument()
+  })
+  it('despliega la advertencia simultánea y configura su referencia sin aforo',async()=>{
+    renderPage('administracion','/operaciones/agenda',true,{umbral:250,pico_previsto:260,pico_posible:260,estado:'prevista',momento_previsto:'2026-12-28T20:00',grupos_horario_incompleto:0})
+    await screen.findByText('Coral')
+    expect(screen.getByRole('alert')).toHaveTextContent('260 personas previstas simultáneamente')
+    expect(screen.getByRole('alert')).toHaveTextContent('no bloquea reservas')
+    expect(screen.queryByText('Puestos libres')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Configurar'}))
+    expect(screen.getByLabelText('Umbral de advertencia simultánea (personas)')).toHaveValue(250)
+    expect(screen.queryByLabelText('Puestos disponibles')).not.toBeInTheDocument()
+  })
+  it('permite distinguir una coincidencia posible por falta de horarios',async()=>{
+    renderPage('administracion','/operaciones/agenda',true,{umbral:250,pico_previsto:160,pico_posible:280,estado:'posible',momento_posible:'2026-12-28T20:00',grupos_horario_incompleto:2})
+    await screen.findByText('Coral')
+    expect(screen.getByRole('alert')).toHaveTextContent('280 personas podrían coincidir')
+    expect(screen.getByText(/2 grupo\(s\) con horario incompleto/)).toBeInTheDocument()
   })
   it('rechaza fechas inexistentes o fuera de los límites del backend',()=>{
     expect(fechaValida('2026-02-30')).toBe(false)
