@@ -29,3 +29,6 @@ dist-ssr
 !.dev.vars.example
 .env*
 !.env.example
+
+# Recursos OCR derivados de dependencias fijadas
+/public/ocr/

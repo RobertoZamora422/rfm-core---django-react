@@ -69,9 +69,9 @@ class PersonaViewSet(viewsets.ModelViewSet):
         clasificacion = self.request.query_params.get("clasificacion")
         queryset = filtrar_personas(queryset, buscar)
         if clasificacion == "cliente":
-            queryset = queryset.filter(contratos_count__gt=0)
+            queryset = queryset.filter(Q(contratos_count__gt=0) | Q(reservas_count__gt=0))
         elif clasificacion == "interesado":
-            queryset = queryset.filter(contratos_count=0)
+            queryset = queryset.filter(contratos_count=0, reservas_count=0)
         return queryset
 
     def retrieve(self, request, *args, **kwargs):
@@ -94,7 +94,7 @@ class PersonaViewSet(viewsets.ModelViewSet):
         queryset = filtrar_personas(queryset, buscar)
         resumen = queryset.aggregate(
             total=Count("id", distinct=True),
-            clientes=Count("id", filter=Q(contratos__isnull=False), distinct=True),
+            clientes=Count("id", filter=Q(contratos__isnull=False) | Q(reserva__isnull=False), distinct=True),
         )
         resumen["interesados"] = resumen["total"] - resumen["clientes"]
         return Response(resumen)

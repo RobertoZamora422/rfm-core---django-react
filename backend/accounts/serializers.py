@@ -2,6 +2,7 @@
 
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
+from operaciones.permisos import rol
 
 
 class LoginSerializer(serializers.Serializer):
@@ -26,7 +27,7 @@ class LoginSerializer(serializers.Serializer):
                 {"non_field_errors": ["El usuario se encuentra inactivo."]}
             )
 
-        if not user.is_staff:
+        if not rol(user):
             raise serializers.ValidationError(
                 {
                     "non_field_errors": [
@@ -40,6 +41,11 @@ class LoginSerializer(serializers.Serializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    rol_operaciones = serializers.SerializerMethodField()
+
+    def get_rol_operaciones(self, obj):
+        return rol(obj)
+
     nombre_completo = serializers.CharField(source="get_full_name", read_only=True)
 
     class Meta:
@@ -53,5 +59,6 @@ class UserSerializer(serializers.ModelSerializer):
             "nombre_completo",
             "is_staff",
             "is_superuser",
+            "rol_operaciones",
         ]
         read_only_fields = fields

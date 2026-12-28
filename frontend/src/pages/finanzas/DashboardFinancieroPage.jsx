@@ -1,3 +1,4 @@
+import '../operaciones/operaciones.css'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
@@ -666,6 +667,19 @@ export function DashboardFinancieroPage() {
       />
 
       <ErrorMessage>{pageError}</ErrorMessage>
+      {summary?.operaciones?.total?.jornadas > 0 && (
+        <Card>
+          <h2>Cenas compartidas · consolidación</h2>
+          <p>{summary.operaciones.total.grupos} grupos. {summary.operaciones.jornadas_por_conciliar} jornadas por revisar contra contratos anteriores.</p>
+          <div className="op-finance">
+            <div><small>Ventas de cenas</small><strong>{formatCurrency(summary.operaciones.total.vendido / 100)}</strong></div>
+            <div><small>Ingresos consolidados revisados</small><strong>{formatCurrency(summary.operaciones.consolidado.ingresos)}</strong></div>
+            <div><small>Utilidad neta consolidada revisada</small><strong>{formatCurrency(summary.operaciones.consolidado.utilidad_neta)}</strong></div>
+          </div>
+          <p>Las cifras principales actuales corresponden a contratos. Las jornadas revisadas se agregan una sola vez en este resumen consolidado.</p>
+          <Link to="/operaciones">Revisar jornadas</Link>
+        </Card>
+      )}
 
       {isLoading && !summary ? (
         <Card className="dashboard-loading-card">

@@ -3,7 +3,7 @@ import { LoadingState } from '../components/ui/LoadingState'
 import { useAuth } from '../hooks/useAuth'
 
 export function ProtectedRoute() {
-  const { isAuthenticated, isCheckingSession } = useAuth()
+  const { isAuthenticated, isCheckingSession, user } = useAuth()
   const location = useLocation()
 
   if (isCheckingSession) {
@@ -18,5 +18,8 @@ export function ProtectedRoute() {
     return <Navigate replace state={{ from: location }} to="/login" />
   }
 
+  if (user?.is_staff === false && location.pathname !== "/operaciones") {
+    return <Navigate replace to="/operaciones" />
+  }
   return <Outlet />
 }

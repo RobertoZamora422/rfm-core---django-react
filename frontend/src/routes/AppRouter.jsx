@@ -11,6 +11,7 @@ const lazyPage = (loader, exportName) => lazy(
   () => loader().then((module) => ({ default: module[exportName] })),
 )
 
+const OperacionesPage = lazyPage(() => import('../pages/operaciones/OperacionesPage'), 'OperacionesPage')
 const InicioPage = lazyPage(() => import('../pages/InicioPage'), 'InicioPage')
 const PersonasPage = lazyPage(() => import('../pages/admin/PersonasPage'), 'PersonasPage')
 const DetallePersonaPage = lazyPage(
@@ -92,6 +93,7 @@ export function AppRouter() {
         <Route element={<AdminLayout />}>
           <Route element={<Navigate replace to="/inicio" />} index />
           <Route element={<LazyRoute component={InicioPage} />} path="/inicio" />
+          <Route element={<LazyRoute component={OperacionesPage} />} path="/operaciones" />
           <Route element={<LazyRoute component={PersonasPage} />} path="personas" />
           <Route element={<LazyRoute component={DetallePersonaPage} />} path="personas/:id" />
           <Route element={<LazyRoute component={TiposEventoPage} />} path="tipos-evento" />

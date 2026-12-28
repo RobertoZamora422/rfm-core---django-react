@@ -15,6 +15,7 @@ def personas_con_resumen():
     return Persona.objects.annotate(
         cotizaciones_count=Count("cotizaciones", distinct=True),
         contratos_count=Count("contratos", distinct=True),
+        reservas_count=Count("reserva", distinct=True),
     )
 
 
@@ -45,11 +46,13 @@ def filtrar_personas(queryset, buscar):
 def personas_con_detalle():
     from comercial.models import Cotizacion
     from financiero.models import Contrato
+    from operaciones.models import Reserva
 
     return (
         personas_con_resumen()
         .prefetch_related(
             "nombres_utilizados",
+            Prefetch("reserva_set", queryset=Reserva.objects.select_related("jornada").order_by("-jornada__fecha")),
             Prefetch(
                 "cotizaciones",
                 queryset=Cotizacion.objects.select_related("tipo_evento", "paquete").order_by(

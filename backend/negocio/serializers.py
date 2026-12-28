@@ -62,6 +62,7 @@ class PersonaNuevaSerializer(serializers.Serializer):
 class PersonaSerializer(serializers.ModelSerializer):
     cotizaciones_count = serializers.SerializerMethodField()
     contratos_count = serializers.SerializerMethodField()
+    reservas_count = serializers.SerializerMethodField()
     clasificacion = serializers.SerializerMethodField()
     clasificacion_display = serializers.SerializerMethodField()
     origen_display = serializers.CharField(source="get_origen_display", read_only=True)
@@ -80,6 +81,7 @@ class PersonaSerializer(serializers.ModelSerializer):
             "clasificacion_display",
             "cotizaciones_count",
             "contratos_count",
+            "reservas_count",
             "creado_en",
             "actualizado_en",
         ]
@@ -109,8 +111,13 @@ class PersonaSerializer(serializers.ModelSerializer):
             return obj.contratos_count
         return obj.contratos.count()
 
+    def get_reservas_count(self, obj):
+        if hasattr(obj, "reservas_count"):
+            return obj.reservas_count
+        return obj.reserva_set.count()
+
     def get_clasificacion(self, obj):
-        return "cliente" if self.get_contratos_count(obj) > 0 else "interesado"
+        return "cliente" if self.get_contratos_count(obj) or self.get_reservas_count(obj) else "interesado"
 
     def get_clasificacion_display(self, obj):
         return "Cliente" if self.get_clasificacion(obj) == "cliente" else "Interesado"
@@ -160,6 +167,7 @@ class PersonaDetalleSerializer(PersonaSerializer):
     resumen_relacion = serializers.SerializerMethodField()
     cotizaciones_relacionadas = serializers.SerializerMethodField()
     contratos_relacionados = serializers.SerializerMethodField()
+    reservas_operativas = serializers.SerializerMethodField()
     historial = serializers.SerializerMethodField()
 
     class Meta(PersonaSerializer.Meta):
@@ -169,6 +177,7 @@ class PersonaDetalleSerializer(PersonaSerializer):
             "resumen_relacion",
             "cotizaciones_relacionadas",
             "contratos_relacionados",
+            "reservas_operativas",
             "historial",
         ]
         read_only_fields = fields
@@ -204,6 +213,7 @@ class PersonaDetalleSerializer(PersonaSerializer):
         return {
             "cotizaciones": self.get_cotizaciones_count(obj),
             "contratos": self.get_contratos_count(obj),
+            "reservas": self.get_reservas_count(obj),
             "primera_interaccion": min(interacciones),
             "ultima_interaccion": max(interacciones),
         }
@@ -255,6 +265,13 @@ class PersonaDetalleSerializer(PersonaSerializer):
                 "creado_en": item.creado_en,
             }
             for item in self._contratos(obj)
+        ]
+
+    def get_reservas_operativas(self, obj):
+        return [
+            {"id": item.id, "fecha": item.jornada.fecha, "grupo": item.nombre,
+             "personas": item.personas, "activa": item.activa, "total": item.total}
+            for item in obj.reserva_set.all()
         ]
 
     def get_historial(self, obj):

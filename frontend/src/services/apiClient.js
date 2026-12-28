@@ -13,8 +13,9 @@ const API_TIMEOUT_MS = (
     ? configuredTimeout
     : 15000
 )
-const AUTH_TOKEN_KEY = 'rfm_core_auth_token'
-const AUTH_USER_KEY = 'rfm_core_auth_user'
+const ensayo = import.meta.env.MODE === 'ensayo'
+const AUTH_TOKEN_KEY = ensayo ? 'rfm_ensayo_auth_token' : 'rfm_core_auth_token'
+const AUTH_USER_KEY = ensayo ? 'rfm_ensayo_auth_user' : 'rfm_core_auth_user'
 export const DATA_CHANGED_EVENT = 'rfm:data-changed'
 export const AUTH_EXPIRED_EVENT = 'rfm:auth-expired'
 

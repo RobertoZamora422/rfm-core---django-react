@@ -69,6 +69,7 @@ export function AdminLayout() {
         Saltar al contenido
       </a>
       <Sidebar
+        soloOperaciones={user?.is_staff === false}
         isCollapsed={isDesktopCollapsed}
         isOpen={isSidebarOpen}
         onCollapseToggle={() => setIsSidebarCollapsed((isCollapsed) => !isCollapsed)}

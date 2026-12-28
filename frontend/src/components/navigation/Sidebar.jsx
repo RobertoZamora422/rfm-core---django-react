@@ -3,7 +3,7 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { navigationSections } from '../../routes/navigation'
 
-export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout }) {
+export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout, soloOperaciones = false }) {
   const classes = ['sidebar', isOpen ? 'sidebar--open' : '', isCollapsed ? 'sidebar--collapsed' : '']
     .filter(Boolean)
     .join(' ')
@@ -34,15 +34,15 @@ export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle
           </div>
           <div className="sidebar__brand-copy">
             <strong>RFM Core</strong>
-            <span>Administracion</span>
+            <span>{soloOperaciones ? "Operaciones" : "Administracion"}</span>
           </div>
         </div>
 
         <nav className="sidebar__nav">
-          {navigationSections.map((section) => (
+          {navigationSections.filter(section => !soloOperaciones || section.title === "Principal").map((section) => (
             <div className="sidebar__section" key={section.title}>
               <span className="sidebar__section-title">{section.title}</span>
-              {section.items.map((item) => (
+              {section.items.filter(item => !soloOperaciones || item.path === "/operaciones").map((item) => (
                 <NavLink
                   className={({ isActive }) =>
                     ['sidebar__link', isActive ? 'sidebar__link--active' : '']

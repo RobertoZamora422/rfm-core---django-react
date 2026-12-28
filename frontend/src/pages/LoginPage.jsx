@@ -69,6 +69,7 @@ export function LoginPage() {
         <header className="login-panel__header">
           <img className="login-logo" src={ranchoLogo} alt="Rancho Flor María" />
           <h1 id="login-title">Acceso administrativo</h1>
+          {import.meta.env.MODE === 'ensayo' && <p>Entorno de ensayo · Solo datos ficticios</p>}
           <div className="login-ornament" aria-hidden="true">
             <span />
             <i />

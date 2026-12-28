@@ -1,0 +1,13 @@
+# Configuración de ejemplo, deliberadamente separada de la publicación de CORE.
+name = "rfm-operaciones-disponibilidad"
+main = "worker.mjs"
+compatibility_date = "2026-12-27"
+workers_dev = false
+preview_urls = false
+
+[vars]
+RFM_API_ORIGIN = "https://rfm-core-backend.onrender.com"
+
+[triggers]
+# Ejemplo: 16:50 a 23:50 en Ecuador (UTC-5). Ajustar al horario real.
+crons = ["50 21 * * *", "*/10 22-23,0-4 * * *"]

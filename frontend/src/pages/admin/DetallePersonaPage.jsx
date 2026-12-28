@@ -119,6 +119,7 @@ export function DetallePersonaPage() {
             <div className="person-relation-summary">
               <div><strong>{person.resumen_relacion.cotizaciones}</strong><span>Cotizaciones</span></div>
               <div><strong>{person.resumen_relacion.contratos}</strong><span>Contratos</span></div>
+              <div><strong>{person.resumen_relacion.reservas ?? 0}</strong><span>Reservas</span></div>
             </div>
             <dl className="detail-list detail-list--compact">
               <DetailItem label="Primera interacción" value={formatDate(person.resumen_relacion.primera_interaccion)} />
@@ -152,7 +153,21 @@ export function DetallePersonaPage() {
       <Card>
         <div className="detail-section">
           <div className="detail-section__header"><h2>Contratos relacionados</h2></div>
-          <DataTable columns={contractsColumns} emptyMessage="Esta persona todavía no tiene contratos y se clasifica como interesada." mobileTitle={(item) => `Contrato #${item.id}`} rows={person.contratos_relacionados} />
+          <DataTable columns={contractsColumns} emptyMessage="Esta persona todavía no tiene contratos." mobileTitle={(item) => `Contrato #${item.id}`} rows={person.contratos_relacionados} />
+        </div>
+      </Card>
+
+      <Card>
+        <div className="detail-section">
+          <div className="detail-section__header"><h2>Reservas operativas</h2></div>
+          <DataTable rows={person.reservas_operativas ?? []} emptyMessage="Esta persona todavía no tiene reservas de jornadas compartidas." mobileTitle={item => item.grupo} columns={[
+            {key:'grupo',header:'Grupo',render:item=>item.grupo},
+            {key:'fecha',header:'Fecha',render:item=>formatDate(item.fecha)},
+            {key:'personas',header:'Personas',render:item=>item.personas},
+            {key:'estado',header:'Estado',render:item=>item.activa?'Confirmada':'Cancelada'},
+            {key:'total',header:'Total',render:item=>formatCurrency(item.total/100)},
+            {key:'accion',header:'Acceso',render:item=><Link className="button button--secondary" to={`/operaciones?fecha=${item.fecha}`}>Jornada</Link>},
+          ]} />
         </div>
       </Card>
 

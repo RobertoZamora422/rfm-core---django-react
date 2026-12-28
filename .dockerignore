@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/public/ocr
+**/.env
+**/.env.*
+**/db.sqlite3
+**/db.sqlite3-*
+**/__pycache__
+**/*.pyc
+**/.venv
+**/staticfiles
+.rfm-ensayo

@@ -128,6 +128,7 @@ def reporte_financiero(mes, anio):
         "tipo": "financiero",
         "periodo": dashboard["periodo"],
         "metricas": dashboard["metricas"],
+        "operaciones": dashboard["operaciones"],
         "kpis": dashboard["kpis"],
         "comparacion_mes_anterior": dashboard["comparacion_mes_anterior"],
         "estado_pagos": dashboard["estado_pagos"],
