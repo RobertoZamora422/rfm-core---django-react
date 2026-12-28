@@ -47,3 +47,6 @@ if modo == "local":
     STATIC_ROOT = directorio / "staticfiles"
 # El panel aislado no acepta solicitudes públicas de cotización.
 MIDDLEWARE = ["config.middleware_ensayo.AislarEnsayo", *MIDDLEWARE]  # noqa: F405
+
+# Nunca abrir conversaciones ni activar un transporte real en datos ficticios.
+RFM_MENSAJERIA_ASISTIDA = False

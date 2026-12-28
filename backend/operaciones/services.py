@@ -79,8 +79,6 @@ def aviso(r, clave, tipo, texto):
 
 
 def datos_pase(r):
-    Aviso.objects.filter(reserva=r, estado="pendiente", tipo__in=["datos", "pase"]).update(
-        estado="sustituido")
     faltan = r.faltantes
     if faltan:
         facturacion = [("cédula o RUC", "Cédula o RUC:"), ("nombres o razón social", "Nombres:"),
@@ -98,11 +96,17 @@ def datos_pase(r):
         if otros:
             partes.append("También necesitamos confirmar:\n" + "\n".join(otros))
         texto = "\n\n".join(partes) + "\nMuchas gracias."
-        aviso(r, f"datos:{r.revision}", "datos", texto)
+        tipo = "datos"
     else:
-        aviso(r, f"pase:{r.revision}", "pase",
-              f"Pase de {r.nombre} · {r.jornada.fecha:%d/%m/%Y} · {r.personas} personas · "
-              f"{r.hora:%H:%M} · versión {r.version}. ¡Los esperamos en el Rancho!")
+        tipo = "pase"
+        texto = (f"Pase de {r.nombre} · {r.jornada.fecha:%d/%m/%Y} · {r.personas} personas · "
+                 f"{r.hora:%H:%M} · versión {r.version}. ¡Los esperamos en el Rancho!")
+    ultimo = Aviso.objects.filter(reserva=r,tipo__in=["datos","pase"]).order_by("-id").first()
+    # Una edición no relacionada no vuelve a pedir los mismos datos.
+    if ultimo and ultimo.tipo == tipo and ultimo.texto == texto and ultimo.estado != "sustituido":
+        return
+    Aviso.objects.filter(reserva=r,estado="pendiente",tipo__in=["datos","pase"]).update(estado="sustituido")
+    aviso(r, f"{tipo}:{r.revision}", tipo, texto)
 
 
 def resumen_cliente(r):
@@ -353,11 +357,3 @@ def conciliar(fecha, user, incluir, nota):
     j.conciliada, j.nota_conciliacion = incluir, nota
     j.save(update_fields=["conciliada", "nota_conciliacion"])
     bitacora(j, user, "conciliar_core", incluir=incluir, nota=nota)
-
-
-@transaction.atomic
-def resolver_aviso(aid, user):
-    a = Aviso.objects.select_for_update().get(pk=aid)
-    if a.estado == "pendiente":
-        a.estado, a.resuelto_por, a.resuelto_en = "atendido", user, timezone.now()
-        a.save(update_fields=["estado", "resuelto_por", "resuelto_en"])

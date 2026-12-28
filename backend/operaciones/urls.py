@@ -16,6 +16,9 @@ class FechaConverter:
 
 register_converter(FechaConverter, "opfecha")
 urlpatterns = [
+    path("mensajes/", views.Mensajes.as_view()),
+    path("mensajes/recordatorio/", views.PrepararRecordatorio.as_view()),
+    path("mensajes/<int:aid>/registrar/", views.RegistrarEnvio.as_view()),
     path("semana/", views.Semana.as_view()),
     path("movimientos/", views.Movimientos.as_view()),
     path("extractos/", views.Extractos.as_view()),

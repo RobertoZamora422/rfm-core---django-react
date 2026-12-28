@@ -3,6 +3,7 @@ import { useAuth } from '../hooks/useAuth'
 import { LoadingState } from '../components/ui/LoadingState'
 import { Button } from '../components/ui/Button'
 import { LoginPage } from '../pages/LoginPage'
+import { MensajesPage } from '../pages/operaciones/MensajesPage'
 import { OperacionesPage } from '../pages/operaciones/OperacionesPage'
 import { OperationsLayout } from './OperationsLayout'
 import { areasPermitidas } from './roles'
@@ -36,6 +37,7 @@ function AreaRoute() {
   const cleanPath = location.pathname.replace(/\/$/, '')
   const area = views.find(v => v.path === cleanPath)
   if (!area) return <Navigate replace to={{ pathname: views[0].path, search: location.search }} />
+  if (area.id === 'mensajes') return <MensajesPage />
   const requested = search.get('fecha')
   const fecha = fechaValida(requested) ? requested : hoyEcuador()
   return <OperacionesPage key={area.id} tab={area.tab} title={area.label} fecha={fecha}

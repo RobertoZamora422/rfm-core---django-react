@@ -26,6 +26,7 @@ Origen de ensayo: https://rfm-operaciones-ensayo.onrender.com
 | Identificación | `/operaciones/login` | Personal autorizado |
 | Agenda | `/operaciones/agenda` | Administración, caja y atención |
 | Caja | `/operaciones/caja` | Administración y caja |
+| Mensajes | `/operaciones/mensajes` | Administración, caja y atención |
 | Cocina y montaje | `/operaciones/servicio` | Administración y servicio |
 | Recepción | `/operaciones/puerta` | Administración y puerta |
 | RFM CORE | `/inicio` | Personal administrativo autorizado |
@@ -47,7 +48,7 @@ saldos. Cocina y recepción tienen interfaces específicas para sus turnos.
   desactivado; no hay cambios en main, DNS ni datos productivos.
 - No se configura envío automático de WhatsApp, conexiones bancarias directas
   ni servicios externos de IA. La confirmación y solicitud de datos siguen
-  preparadas para revisión y envío manual; el comprobante OCR no acredita por
+  preparadas en la bandeja de mensajes (modo simulado en ensayo); el comprobante OCR no acredita por
   sí solo el pago. El diseño gráfico del pase queda pendiente de activos reales.
 - No se solicita un nuevo plan de pago. Se deben vigilar las cuotas gratuitas
   compartidas y evitar activar un servicio facturable.

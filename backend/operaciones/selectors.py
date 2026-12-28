@@ -32,13 +32,19 @@ def fila_reserva(r, rol):
         return item
     item.update(menu=r.menu, cobrables=r.cobrables, puestos=r.puestos)
     if rol in OPERACION:
+        hoy = timezone.localdate()
+        pago = sum(x.movimiento.valor for x in r.abonos.all()) if rol in FINANZAS else None
+        def vigente(a):
+            return (a.estado == "pendiente" and r.activa and r.jornada.fecha >= hoy
+                    and (rol in FINANZAS or a.tipo in {"datos", "pase"})
+                    and (a.tipo != "recordatorio" or (r.jornada.fecha == hoy+timedelta(days=1)
+                                                      and pago is not None and r.total > pago)))
         item.update(nombre_grupo=r.grupo, responsable=r.responsable, contacto=r.contacto_id,
                     faltantes=r.faltantes, revision=r.revision,
                     avisos=[dict(id=a.id, tipo=a.tipo, texto=a.texto) for a in r.avisos.all()
-                            if a.estado == "pendiente"])
+                            if vigente(a)])
         # Atención ve qué falta, caja y administración pueden recuperar los datos fiscales.
         if rol in FINANZAS:
-            pago = sum(x.movimiento.valor for x in r.abonos.all())
             item.update(telefono_contacto=r.contacto.telefono if r.contacto else "", tarifa=r.tarifa, total=r.total, pagado=pago, saldo=max(r.total-pago, 0),
                         a_favor=max(pago-r.total, 0), vencido=r.jornada.fecha <= timezone.localdate()
                         and r.total > pago, pagos=[fila_movimiento(x.movimiento) for x in r.abonos.all()],

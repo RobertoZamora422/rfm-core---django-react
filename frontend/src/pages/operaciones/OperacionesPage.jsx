@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { CalendarDays, RefreshCw, Plus } from 'lucide-react'
 import { apiClient } from '../../services/apiClient'
 import { useAuth } from '../../hooks/useAuth'
@@ -27,11 +28,7 @@ const pendingLabel = s => ({sin_cupo:'No hay cupo suficiente. Se conservó el pa
 
 function FormDialog({ spec, busy, failure, close, submit }) {
   return <Modal isOpen={Boolean(spec)} onClose={close} title={spec?.title??''}>
-    {spec?.messages ? <div className="op-form"><p className="op-note">{spec.note}</p>{spec.messages.map(m=><div key={m.id} className="op-message">
-      <strong>{m.tipo}</strong><textarea className="field__control" aria-label={'Texto de '+m.tipo} readOnly value={m.texto} rows={4}/>
-      {m.tipo==='pase'? <small>La imagen y su envío se incorporarán en las siguientes etapas.</small>:<div className="op-actions">
-        <Button variant="secondary" onClick={()=>{navigator.clipboard?.writeText(m.texto).catch(()=>{})}}>Copiar texto</Button><Button disabled={busy} onClick={()=>submit({id:m.id})}>Marcar enviado</Button></div>}
-      </div>)}{failure&&<p className="op-error" role="alert">{failure}</p>}</div>:spec && <form className="op-form" onSubmit={e=>{
+    {spec && <form className="op-form" onSubmit={e=>{
       e.preventDefault()
       const data = new FormData(e.currentTarget)
       const values = Object.fromEntries(spec.fields.map(f=>[f.name,f.type==='checkbox'?data.has(f.name):data.get(f.name)]))
@@ -189,11 +186,6 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
     const a=document.createElement('a');a.href=url;a.download='RFM-'+tab+'-'+fecha+'.txt';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
-  function avisos(r){
-    open({title:'Avisos pendientes · '+r.grupo,messages:r.avisos,
-      note:'Selecciona un aviso que ya enviaste de forma manual. El asistente todavía no envía mensajes por WhatsApp.',
-      button:'Marcar atendido',run:v=>post(groupUrl(r,'aviso')+v.id+'/',{})})
-  }
   return <div className="page-stack op-page">
     <PageHeader title={title} description={({Agenda:'Jornadas, reservas y grupos confirmados',Caja:'Abonos, saldos y conciliación bancaria',Servicio:'Cantidad de platos, mesas y cierre de cocina',Puerta:'Control de ingresos y grupos previstos'})[tab]}
       actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Actualizar</Button>}/>
@@ -253,7 +245,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
               <option value="todos">Todos ({groups.length})</option>
               {cashView&&<><option value="saldo">Saldo pendiente ({groups.filter(r=>r.saldo>0).length})</option><option value="vencidos">Saldo vencido ({groups.filter(r=>r.vencido).length})</option></>}
               <option value="ficha">Ficha incompleta ({groups.filter(r=>r.faltantes?.length>0).length})</option>
-              <option value="avisos">Avisos pendientes ({groups.filter(r=>r.avisos?.length>0).length})</option>
+              <option value="avisos">Mensajes pendientes ({groups.filter(r=>r.avisos?.length>0).length})</option>
             </select></label>}
         </div>
         {!shown.length&&<p>No hay grupos coincidentes.</p>}
@@ -273,7 +265,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
           </div>
           <div className="op-actions">
             {cash&&['Agenda','Caja'].includes(tab)&&<><Button variant="secondary" onClick={()=>edit(r)}>Editar</Button><Button variant="ghost" disabled={!options.length} onClick={()=>abonar(r)}>Aplicar abono</Button></>}
-            {['Agenda','Caja'].includes(tab)&&r.avisos?.length>0&&<Button variant="ghost" onClick={()=>avisos(r)}>Avisos ({r.avisos.length})</Button>}
+            {['Agenda','Caja'].includes(tab)&&r.avisos?.length>0&&<Link className="button button--ghost" to={'/operaciones/mensajes?grupo='+r.id+'&fecha='+fecha}>Mensajes ({r.avisos.length})</Link>}
             {admin&&tab==='Agenda'&&<><Button variant="ghost" onClick={()=>simple('Reprogramar '+r.grupo,groupUrl(r,'trasladar'),[textField('nueva','Nueva jornada',shift(fecha,1),'date'),textField('motivo','Acuerdo con el responsable')],'Se conserva el abono y se actualiza el pase.')}>Reprogramar</Button><Button variant="ghost" onClick={()=>simple('Cancelar '+r.grupo,groupUrl(r,'cancelar'),[textField('motivo','Acuerdo de cancelación')],'El abono queda registrado como retenido. El pase se invalida.')}>Cancelar</Button></>}
             {tab==='Servicio'&&service&&<Button variant="secondary" onClick={()=>simple('Mesas de '+r.grupo,groupUrl(r,'mesas'),[textField('mesa','Mesa o ubicación',r.mesa,'text',false)])}>Asignar mesa</Button>}
             {tab==='Puerta'&&door&&<><Button disabled={fecha!==hoy||r.ingresados===r.personas} onClick={()=>enter(r)}>Registrar entrada</Button>

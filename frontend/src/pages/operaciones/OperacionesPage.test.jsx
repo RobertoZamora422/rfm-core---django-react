@@ -37,13 +37,14 @@ describe('Aplicación independiente de Operaciones',()=>{
     await waitFor(()=>expect(apiClient.post).toHaveBeenCalledWith(expect.stringContaining('/grupos/1/entrada/'),expect.objectContaining({cantidad:7,intento:expect.any(String)})))
     expect(await screen.findByRole('status')).toHaveTextContent('Operación guardada')
   })
-  it('administración tiene sus cuatro áreas y puede abrir CORE sin el menú de CORE',async()=>{
+  it('administración tiene sus cinco áreas y puede abrir CORE sin el menú de CORE',async()=>{
     renderPage('administracion','/operaciones/agenda?fecha='+fecha)
     await screen.findByText('Coral')
     expect(screen.getByRole('navigation',{name:'Áreas de Operaciones'})).toBeInTheDocument()
     expect(screen.queryByRole('navigation',{name:'Navegacion principal'})).not.toBeInTheDocument()
     expect(screen.getByRole('link',{name:'RFM CORE'})).toHaveAttribute('href','/inicio')
     expect(screen.getByRole('link',{name:'Cocina y montaje'})).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'Mensajes'})).toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Confirmar grupo'})).toBeDisabled()
     expect(apiClient.get.mock.calls.every(([url])=>!url.includes('/extractos/'))).toBe(true)
     fireEvent.click(screen.getByRole('link',{name:'Caja'}))

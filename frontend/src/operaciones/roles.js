@@ -1,4 +1,4 @@
-import { CalendarDays, WalletCards, Utensils, DoorOpen } from 'lucide-react'
+import { CalendarDays, WalletCards, Utensils, DoorOpen, MessageCircle } from 'lucide-react'
 
 export const BASE_OPERACIONES = '/operaciones'
 export const isOperationsPath = (path) => path === BASE_OPERACIONES || path.startsWith(BASE_OPERACIONES + '/')
@@ -6,6 +6,7 @@ export const isOperationsPath = (path) => path === BASE_OPERACIONES || path.star
 const areas = [
   { id: 'agenda', path: '/operaciones/agenda', label: 'Agenda', tab: 'Agenda', icon: CalendarDays, roles: ['administracion', 'caja', 'atencion'] },
   { id: 'caja', path: '/operaciones/caja', label: 'Caja', tab: 'Caja', icon: WalletCards, roles: ['administracion', 'caja'] },
+  { id: 'mensajes', path: '/operaciones/mensajes', label: 'Mensajes', icon: MessageCircle, roles: ['administracion', 'caja', 'atencion'] },
   { id: 'servicio', path: '/operaciones/servicio', label: 'Cocina y montaje', tab: 'Servicio', icon: Utensils, roles: ['administracion', 'servicio'] },
   { id: 'puerta', path: '/operaciones/puerta', label: 'Recepción', tab: 'Puerta', icon: DoorOpen, roles: ['administracion', 'puerta'] },
 ]

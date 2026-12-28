@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from . import serializers as s, services as svc, banco
+from . import serializers as s, services as svc, banco, mensajeria
 from .models import Movimiento
 from .permisos import AccesoOperaciones, rol
 from .selectors import FINANZAS, OPERACION, fila_movimiento, jornada, semana
@@ -76,14 +76,13 @@ class Accion(Operaciones):
         "cerrar": ADMIN | {"servicio"}, "mesas": ADMIN | {"servicio"},
         "entrada": ADMIN | {"puerta"}, "corregir": ADMIN | {"puerta"},
         "cancelar": ADMIN, "trasladar": ADMIN, "gasto": ADMIN, "conciliar": ADMIN,
-        "aviso": OPERACION,
     }
 
     def post(self, request, fecha, accion, rid=None, item=None):
         if rol(request.user) not in self.permisos.get(accion, set()):
             raise PermissionDenied()
-        grupo_acciones = {"abonar", "editar", "mesas", "entrada", "corregir", "cancelar", "trasladar", "aviso"}
-        if (accion in grupo_acciones) != (rid is not None) or ((accion in {"corregir", "aviso"}) != (item is not None)):
+        grupo_acciones = {"abonar", "editar", "mesas", "entrada", "corregir", "cancelar", "trasladar"}
+        if (accion in grupo_acciones) != (rid is not None) or ((accion in {"corregir"}) != (item is not None)):
             raise NotFound()
         u = request.user
         if accion == "confirmar":
@@ -112,11 +111,6 @@ class Accion(Operaciones):
             svc.gasto(fecha, u, **datos(s.GastoInput, request))
         elif accion == "conciliar":
             svc.conciliar(fecha, u, **datos(s.ConciliarInput, request))
-        elif accion == "aviso":
-            from .models import Aviso
-            if not Aviso.objects.filter(pk=item, reserva_id=rid, reserva__jornada__fecha=fecha).exists():
-                raise NotFound()
-            svc.resolver_aviso(item, u)
         return Response(jornada(fecha, rol(u)))
 
 
@@ -145,3 +139,25 @@ class CorregirComprobante(Operaciones):
     def post(self, request, mid):
         m = banco.corregir_comprobante(mid, datos(s.CorregirMovimientoInput, request), request.user)
         return Response(fila_movimiento(m))
+
+class Mensajes(Operaciones):
+    roles = OPERACION
+
+    def get(self, request):
+        return Response(mensajeria.bandeja(rol(request.user)))
+
+
+class PrepararRecordatorio(Operaciones):
+    roles = FINANZAS
+
+    def post(self, request):
+        d = datos(s.PrepararRecordatorioInput,request)
+        return Response(mensajeria.preparar_recordatorio(d["reserva"],request.user,rol(request.user),d["firma"]),status=201)
+
+
+class RegistrarEnvio(Operaciones):
+    roles = OPERACION
+
+    def post(self, request, aid):
+        d = datos(s.RegistrarEnvioInput,request)
+        return Response(mensajeria.registrar_envio(aid,request.user,rol(request.user),d["firma"],d["confirmado"]))

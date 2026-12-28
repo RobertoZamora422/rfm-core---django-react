@@ -133,3 +133,12 @@ class CapturarCreditoInput(s.Serializer):
 
 class CorregirMovimientoInput(MovimientoInput):
     motivo = s.CharField(min_length=8, max_length=200)
+
+class PrepararRecordatorioInput(s.Serializer):
+    reserva = s.IntegerField(min_value=1)
+    firma = s.RegexField(r"^[a-f0-9]{64}$")
+
+
+class RegistrarEnvioInput(s.Serializer):
+    firma = s.RegexField(r"^[a-f0-9]{64}$")
+    confirmado = s.BooleanField()

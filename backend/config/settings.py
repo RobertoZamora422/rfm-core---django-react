@@ -257,3 +257,6 @@ REST_FRAMEWORK = {
         ),
     },
 }
+
+# Habilitar únicamente tras aprobar el uso real. El ensayo fuerza False.
+RFM_MENSAJERIA_ASISTIDA = os.getenv("RFM_MENSAJERIA_ASISTIDA", "").lower() == "true"

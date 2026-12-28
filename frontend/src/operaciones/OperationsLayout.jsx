@@ -7,6 +7,8 @@ export function OperationsLayout() {
   const { user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
+  const fecha = new URLSearchParams(location.search).get('fecha')
+  const search = fecha ? '?fecha='+encodeURIComponent(fecha) : ''
   const displayName = user?.nombre_completo || user?.username || 'Usuario'
 
   async function leave() {
@@ -33,7 +35,7 @@ export function OperationsLayout() {
     <div className="ops-navigation">
       <nav aria-label="Áreas de Operaciones" className="ops-navigation__inner">
         {areasPermitidas(user).map(({ id, path, label, icon: Icon }) =>
-          <NavLink key={id} to={{ pathname: path, search: location.search }} end
+          <NavLink key={id} to={{ pathname: path, search }} end
             className={({ isActive }) => 'ops-nav-link' + (isActive ? ' ops-nav-link--active' : '')}>
             <Icon aria-hidden="true" size={21}/><span>{label}</span>
           </NavLink>
