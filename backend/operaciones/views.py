@@ -1,10 +1,11 @@
 from datetime import date
 from django.core.exceptions import ObjectDoesNotExist
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from . import serializers as s, services as svc, banco, mensajeria
+from . import serializers as s, services as svc, banco, mensajeria, pases
 from .models import Movimiento
 from .permisos import AccesoOperaciones, rol
 from .selectors import FINANZAS, OPERACION, fila_movimiento, jornada, semana
@@ -161,3 +162,34 @@ class RegistrarEnvio(Operaciones):
     def post(self, request, aid):
         d = datos(s.RegistrarEnvioInput,request)
         return Response(mensajeria.registrar_envio(aid,request.user,rol(request.user),d["firma"],d["confirmado"]))
+
+
+class PaseImagen(Operaciones):
+    roles = OPERACION
+    def get(self, request, pid):
+        p = pases.obtener_imagen(pid)
+        response = HttpResponse(pases.renderizar_png(p), content_type="image/png")
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Disposition"] = f'attachment; filename="RFM-Pase-{p.codigo}-v{p.version}.png"'
+        return response
+
+
+class ValidarPase(Operaciones):
+    roles = ADMIN | {"puerta"}
+    def post(self, request):
+        d = datos(s.ValidarPaseInput,request)
+        return Response(pases.consultar(d["codigo"]))
+
+
+class EntradaPase(Operaciones):
+    roles = ADMIN | {"puerta"}
+    def post(self, request):
+        from .models import PaseDigital
+        d = datos(s.EntradaPaseInput, request)
+        codigo = pases.normalizar(d.pop("codigo"))
+        p = PaseDigital.objects.select_related("reserva__jornada").filter(codigo=codigo).first()
+        if not p:
+            raise NotFound("Pase no encontrado.")
+        result = svc.entrada(p.reserva.jornada.fecha, p.reserva_id,request.user,
+                             pase_id=p.id,**d)
+        return Response({"resultado":result,"pase":pases.consultar(codigo)})

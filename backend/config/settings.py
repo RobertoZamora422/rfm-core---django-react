@@ -260,3 +260,6 @@ REST_FRAMEWORK = {
 
 # Habilitar únicamente tras aprobar el uso real. El ensayo fuerza False.
 RFM_MENSAJERIA_ASISTIDA = os.getenv("RFM_MENSAJERIA_ASISTIDA", "").lower() == "true"
+
+# El pase técnico conserva marca de ensayo hasta que se apruebe diseño y uso real.
+RFM_PASE_ENSAYO = True

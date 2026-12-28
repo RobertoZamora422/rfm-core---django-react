@@ -174,3 +174,28 @@ class CorreccionComprobante(m.Model):
     motivo = m.CharField(max_length=200)
     operador = m.ForeignKey(settings.AUTH_USER_MODEL, on_delete=m.PROTECT)
     instante = m.DateTimeField(auto_now_add=True)
+
+
+def codigo_pase():
+    """Código aleatorio legible, sin números de identificación ni datos del cliente."""
+    import secrets
+    return "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(12))
+
+
+class PaseDigital(m.Model):
+    """Una emisión inmutable. Su vigencia depende del estado/version de Reserva."""
+    reserva = m.ForeignKey(Reserva, on_delete=m.PROTECT, related_name="pases")
+    version = m.PositiveIntegerField()
+    codigo = m.CharField(max_length=12, unique=True, default=codigo_pase, editable=False)
+    grupo = m.CharField(max_length=100)
+    fecha = m.DateField()
+    hora = m.TimeField()
+    personas = m.PositiveSmallIntegerField()
+    edicion = m.CharField(max_length=32)
+    emitido_en = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(fields=["reserva", "version"], name="op_pase_version_unica"),
+            m.CheckConstraint(condition=m.Q(personas__gte=1, personas__lte=450), name="op_pase_personas_validas"),
+        ]

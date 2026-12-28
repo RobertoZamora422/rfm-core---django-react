@@ -142,3 +142,10 @@ class PrepararRecordatorioInput(s.Serializer):
 class RegistrarEnvioInput(s.Serializer):
     firma = s.RegexField(r"^[a-f0-9]{64}$")
     confirmado = s.BooleanField()
+
+class ValidarPaseInput(s.Serializer):
+    codigo = s.CharField(max_length=50)
+
+
+class EntradaPaseInput(EntradaInput):
+    codigo = s.CharField(max_length=50)

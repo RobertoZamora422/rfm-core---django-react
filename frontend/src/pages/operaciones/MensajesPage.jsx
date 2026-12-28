@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { getApiErrorMessage } from '../../utils/apiErrors'
 import { dateLabel } from '../../operaciones/fechas'
 import { enlaceWhatsapp } from './enlaceWhatsapp'
+import { PaseDialog } from './PaseDialog'
 import './mensajes.css'
 
 const nombres={confirmacion:'Confirmación de reserva',abono:'Abono recibido',datos:'Solicitud de datos',cambio:'Actualización de reserva',recordatorio:'Recordatorio de saldo',pase:'Pase digital'}
@@ -23,6 +24,7 @@ export function MensajesPage(){
   const [busqueda,setBusqueda]=useState(''),[tipo,setTipo]=useState('todos')
   const [error,setError]=useState(''),[estado,setEstado]=useState(''),[ocupado,setOcupado]=useState(null)
   const [confirmar,setConfirmar]=useState(null)
+  const [paseAbierto,setPaseAbierto]=useState(null)
   const seq=useRef(0), lock=useRef(false)
   const cargar=useCallback(async()=>{
     const id=++seq.current
@@ -63,6 +65,7 @@ export function MensajesPage(){
     {bandeja&&<div className="msg-mode"><MessageCircle size={20} aria-hidden="true"/><div><strong>{ensayo?'Modo ensayo · sin envíos reales':'Envío asistido por WhatsApp'}</strong><p>{ensayo?'Puedes probar el proceso completo con datos ficticios. No se abrirá WhatsApp.':'Revisa los textos preparados, abre el chat del responsable y registra el envío después de enviarlo.'}</p></div></div>}
     {error&&<p className="op-error" role="alert">{error} <button onClick={cargar}>Reintentar</button></p>}
     {estado&&<p className="op-note" role="status">{estado}</p>}
+    {paseAbierto&&<PaseDialog key={paseAbierto.id} pase={paseAbierto} close={()=>setPaseAbierto(null)}/>}
     {!bandeja&&!error&&<p>Cargando bandeja…</p>}
     {bandeja&&<>
       <div className={"msg-totals"+(!bandeja.finanzas?" msg-totals--single":!bandeja.administracion?" msg-totals--double":"")}>
@@ -100,14 +103,15 @@ export function MensajesPage(){
           {vista==='pendientes'&&<>
             {m.propuesto?<div className="msg-actions"><Button variant="secondary" disabled={ocupado!==null} onClick={()=>preparar(m)}>Preparar recordatorio</Button></div>:
               <>{m.bloqueo&&<p className="msg-blocked">{m.bloqueo}</p>}
-              {m.tipo!=='pase'&&m.listo&&<div className="msg-actions">
+              {m.pase&&<div className="msg-actions"><Button variant="secondary" onClick={()=>setPaseAbierto(m.pase)}>Ver y descargar pase · v{m.pase.version}</Button></div>}
+              {m.listo&&<div className="msg-actions">
                 <Button variant="secondary" icon={Copy} onClick={()=>copiar(m)}>Copiar texto</Button>
                 {link&&<a href={link} target="_blank" rel="noopener noreferrer" className="button button--secondary"><MessageCircle size={17}/>Abrir WhatsApp</a>}
                 <Button disabled={ocupado!==null} icon={Send} onClick={()=>setConfirmar({id:m.id,firma:m.firma})}>{ensayo?'Simular envío':'Registrar envío'}</Button>
               </div>}
               {seleccion&&<div className="msg-confirm">
                 <strong>{ensayo?'¿Registrar un envío de prueba?':'¿Ya enviaste este mensaje al responsable?'}</strong>
-                <p>{ensayo?'No se enviará un mensaje real ni se abrirá WhatsApp.':'Confirma únicamente después de verificar el número y enviar el mensaje desde WhatsApp.'}</p>
+                <p>{ensayo?'No se enviará un mensaje real ni se abrirá WhatsApp.':m.tipo==='pase'?'Confirma después de enviar el mensaje y adjuntar la imagen vigente del pase en WhatsApp.':'Confirma únicamente después de verificar el número y enviar el mensaje desde WhatsApp.'}</p>
                 {confirmar.firma!==m.firma?<p className="op-error">El contenido cambió. Cierra y revisa el nuevo mensaje.</p>:
                 <Button disabled={ocupado!==null} onClick={()=>registrar(m)}>{ensayo?'Sí, simular':'Sí, ya lo envié'}</Button>}
                 <Button variant="ghost" onClick={()=>setConfirmar(null)}>Volver</Button>

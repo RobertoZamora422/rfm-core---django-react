@@ -12,7 +12,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 
 from .models import Aviso, Jornada, Reserva
 from .selectors import FINANZAS, OPERACION, base_reservas
-from . import services as svc
+from . import services as svc, pases
 
 TIPOS_CAJA = {"confirmacion", "abono", "cambio", "recordatorio"}
 TIPOS_ATENCION = {"datos", "pase"}
@@ -44,7 +44,7 @@ def habilitado(a, r, hoy):
     if a.tipo == "datos":
         return bool(r.faltantes)
     if a.tipo == "pase":
-        return not r.faltantes
+        return pases.actual(r) is not None
     return True
 
 
@@ -91,16 +91,18 @@ def fila(a, r, hoy):
     if texto is None:
         return None
     numero = celular(r) if a.estado == "pendiente" else ""
-    orden = a.tipo == "datos" and a.estado == "pendiente" and any(
+    pase = pases.actual(r) if a.tipo == "pase" and a.estado == "pendiente" else None
+    orden = a.tipo in {"datos","pase"} and a.estado == "pendiente" and any(
         x.tipo == "confirmacion" and x.estado == "pendiente" for x in r.avisos.all())
     bloqueo = ("Primero registra la confirmación de reserva." if orden else
-               "La tarjeta digital todavía no está disponible." if a.tipo == "pase" else
+               "El pase no está vigente." if a.tipo == "pase" and not pase else
                "Falta vincular un celular válido del responsable." if not numero else "")
     return dict(id=a.id, reserva_id=r.id, grupo=r.nombre, responsable=r.responsable,
                 fecha=r.jornada.fecha, tipo=a.tipo, estado=a.estado, texto=texto,
                 telefono=numero, firma=firma(r, a.id, texto) if a.estado == "pendiente" else "",
                 listo=bool(not bloqueo and habilitado(a,r,hoy)), bloqueo=bloqueo if a.estado == "pendiente" else "",
-                creado_en=a.creado_en, resuelto_en=a.resuelto_en)
+                creado_en=a.creado_en, resuelto_en=a.resuelto_en,
+                pase=pases.ficha(pase) if pase else None)
 
 
 def clave_recordatorio(r):
@@ -182,8 +184,6 @@ def registrar_envio(aid, user, rol, token, confirmado):
     a = Aviso.objects.select_for_update().get(pk=aid,reserva=r)
     if a.tipo not in tipos(rol):
         raise PermissionDenied()
-    if a.tipo == "pase":
-        raise ValidationError("La tarjeta aún no está disponible; no se puede declarar enviada.")
     if a.estado in {"atendido","simulado"}:
         return {"resultado":"ya_registrado"}
     texto = texto_actual(a,r)
@@ -192,12 +192,13 @@ def registrar_envio(aid, user, rol, token, confirmado):
         raise svc.Conflicto("El aviso, saldo o destinatario cambió; actualiza la bandeja.")
     # Separar confirmación de pago y petición de datos: no anticipar la
     # petición cuando la confirmación se encuentra todavía en la cola.
-    if a.tipo == "datos" and Aviso.objects.filter(reserva=r,tipo="confirmacion",estado="pendiente").exists():
+    if a.tipo in {"datos","pase"} and Aviso.objects.filter(reserva=r,tipo="confirmacion",estado="pendiente").exists():
         raise svc.Conflicto("Registra primero la confirmación de reserva.")
     if not confirmado:
         raise ValidationError("Confirma expresamente el registro del mensaje.")
     a.estado = "simulado" if modo()=="ensayo" else "atendido"
     a.texto, a.resuelto_por, a.resuelto_en = texto, user, timezone.now()
     a.save(update_fields=["estado","texto","resuelto_por","resuelto_en"])
-    svc.bitacora(r.jornada,user,"mensaje_simulado" if a.estado=="simulado" else "mensaje_registrado",r,aviso=a.id,tipo=a.tipo,fecha=r.jornada.fecha.isoformat(),destino_ultimos4=celular(r)[-4:])
+    svc.bitacora(r.jornada,user,"mensaje_simulado" if a.estado=="simulado" else "mensaje_registrado",r,aviso=a.id,tipo=a.tipo,fecha=r.jornada.fecha.isoformat(),destino_ultimos4=celular(r)[-4:],
+        pase_version=r.version if a.tipo=="pase" else None)
     return {"resultado":a.estado}

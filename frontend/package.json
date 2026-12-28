@@ -17,6 +17,7 @@
   "dependencies": {
     "@tesseract.js-data/spa": "1.0.0",
     "axios": "^1.21.1",
+    "jsqr": "1.4.0",
     "lucide-react": "^1.14.0",
     "papaparse": "5.5.3",
     "react": "^19.2.7",

@@ -15,8 +15,7 @@ prospectos ni se obliga al cliente a rellenar formularios o visitar páginas.
    vuelve a solicitar un conjunto idéntico de datos por una edición ajena.
 4. El saldo y el número de personas se recalculan para mensajes aún pendientes.
    El sistema rechaza el registro de una versión antigua o un destinatario
-   cambiado. Un mensaje de pase no se puede registrar mientras no exista la
-   tarjeta digital.
+   cambiado. El mensaje de pase requiere una tarjeta vigente y la confirmación previa.
 5. La bandeja propone un recordatorio la víspera de la cena (criterio inicial,
    ajustable posteriormente). La propuesta se calcula al consultar, no requiere
    cron ni dispara un mensaje. Caja/administración puede prepararla una vez por
@@ -72,11 +71,10 @@ mensajes por categoría, mercado y ventana:
 https://whatsappbusiness.com/products/platform-pricing/
 https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/
 
-La tarjeta de pase se incorporará en otra fase, con identidad visual basada
-en activos reales del Rancho, sin inventar imágenes de la propiedad.
+El prototipo técnico de pase digital está documentado en [14-operaciones-pases-whatsapp.md](14-operaciones-pases-whatsapp.md). El diseño de su identidad visual queda para una fase posterior, utilizando activos reales del Rancho.
 
 ## Infraestructura
 
-No requiere cambio de esquema ni nuevos servicios. Se conservan Render Free,
+Esta fase de mensajería no requiere nuevos servicios. Se conservan Render Free,
 Neon Free, el repositorio y la rama de ensayo `desarrollo/rfm-operaciones`.
 No se modifica el CORE en producción, ni los dominios, ni el WhatsApp actual.

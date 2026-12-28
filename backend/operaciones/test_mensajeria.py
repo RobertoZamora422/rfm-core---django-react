@@ -131,7 +131,7 @@ class BandejaMensajesTests(APITestCase):
         self.assertIn("Falta vincular",c["bloqueo"])
         self.assertEqual(self.registrar(c).status_code,409)
 
-    def test_no_repetir_solicitud_inalterada_y_bloquear_pase(self):
+    def test_no_repetir_solicitud_inalterada_y_habilitar_pase(self):
         c=self.bandeja()["pendientes"][0]
         self.registrar(c)
         d=self.bandeja()["pendientes"][0]
@@ -144,8 +144,9 @@ class BandejaMensajesTests(APITestCase):
             telefono_factura="000",correo_factura="ejemplo@example.test"),format="json")
         self.assertEqual(resp.status_code,200,resp.data)
         a=next(a for a in self.bandeja()["pendientes"] if a["tipo"]=="pase")
-        self.assertFalse(a["listo"])
-        self.assertEqual(self.registrar(a).status_code,400)
+        self.assertTrue(a["listo"])
+        self.assertIsNotNone(a["pase"])
+        self.assertEqual(self.registrar(a).data["resultado"],"simulado")
 
     def test_cancelacion_revoca_borradores(self):
         c=self.bandeja()["pendientes"][0]

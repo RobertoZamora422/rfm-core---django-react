@@ -1,0 +1,13 @@
+.pass-preview{display:flex;flex-direction:column;align-items:center;gap:12px}
+.pass-preview img{display:block;width:min(100%,390px);height:auto;border:1px solid #dfe5db;border-radius:8px}
+.pass-note{font-size:.85rem;line-height:1.45;color:#5a695f;margin:6px 0}
+.pass-title{display:flex;align-items:start;gap:12px;color:#214d37}
+.pass-title svg{flex-shrink:0;margin-top:2px}.pass-title h2{margin:0;color:#183b2b;font-size:1.2rem}
+.pass-title p{margin:5px 0 14px;color:#58665b;font-size:.87rem}
+.pass-validate-form,.pass-entry-form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.pass-validate-form .field,.pass-entry-form .field{flex:1 1 180px;max-width:420px}.pass-validate-form input{font-family:monospace;font-size:1.1rem;letter-spacing:.02em}
+.pass-reader{margin-top:10px}.pass-reader-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pass-upload{position:relative;overflow:hidden;cursor:pointer}.pass-upload input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.pass-upload:focus-within{outline:3px solid #a08751;outline-offset:2px}
+.pass-camera{margin:12px 0}.pass-camera video{width:min(100%,420px);max-height:280px;object-fit:cover;background:#233b2c;border-radius:8px}.pass-camera p{margin:4px 0 0;font-size:.82rem;color:#5a695e}
+.pass-result{margin-top:16px;padding:16px;border-radius:10px;border:1px solid #cbdacf;background:#eef5ed}.pass-result--warn{background:#fff4e5;border-color:#e7c999;color:#76481e}
+.pass-result-heading{display:flex;gap:9px;align-items:center;line-height:1.4}.pass-result-heading svg{flex-shrink:0}.pass-result h3{font-size:1.15rem;margin:14px 0 3px}.pass-result p{margin:3px 0 10px;font-size:.87rem;line-height:1.45}
+.pass-result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.pass-result-metrics div{display:flex;flex-direction:column;gap:5px}.pass-result-metrics span{font-size:.78rem;color:#556659}.pass-result-metrics strong{font-size:1.55rem;color:#214d37}
+@media(max-width:650px){.pass-validate-form .field,.pass-entry-form .field{max-width:none;flex-basis:100%}.pass-validate-form .button,.pass-entry-form .button{width:100%}.pass-reader-actions .button{flex:1 1 auto}.pass-title p{margin-bottom:10px}.pass-result{padding:12px}}

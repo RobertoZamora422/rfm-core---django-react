@@ -16,6 +16,9 @@ class FechaConverter:
 
 register_converter(FechaConverter, "opfecha")
 urlpatterns = [
+    path("pases/<int:pid>/imagen/", views.PaseImagen.as_view()),
+    path("pases/validar/", views.ValidarPase.as_view()),
+    path("pases/entrada/", views.EntradaPase.as_view()),
     path("mensajes/", views.Mensajes.as_view()),
     path("mensajes/recordatorio/", views.PrepararRecordatorio.as_view()),
     path("mensajes/<int:aid>/registrar/", views.RegistrarEnvio.as_view()),

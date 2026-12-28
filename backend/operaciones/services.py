@@ -98,6 +98,10 @@ def datos_pase(r):
         texto = "\n\n".join(partes) + "\nMuchas gracias."
         tipo = "datos"
     else:
+        from .pases import emitir
+        pase = emitir(r)
+        if not pase:
+            return
         tipo = "pase"
         texto = (f"Pase de {r.nombre} · {r.jornada.fecha:%d/%m/%Y} · {r.personas} personas · "
                  f"{r.hora:%H:%M} · versión {r.version}. ¡Los esperamos en el Rancho!")
@@ -227,13 +231,16 @@ def editar(fecha, rid, user, revision, datos, cocina=False):
     cambio = any(datos.get(k, getattr(r, k)) != getattr(r, k)
                  for k in ("personas", "hora", "grupo"))
     anterior = r.personas
+    ficha_completa = not r.faltantes
     enlazar_contacto(datos, datos.get("responsable", r.responsable))
     for k, v in datos.items():
         setattr(r, k, v)
     r.cobrables = max(r.cobrables, n) if j.cierre is not None else n
     r.puestos = max(r.puestos, n) if j.cierre is not None else n
     r.revision += 1
-    if cambio:
+    # Si se vuelve a abrir una ficha completa se revoca el pase anterior,
+    # aun cuando sus datos visibles no hayan variado.
+    if cambio or (ficha_completa and r.faltantes):
         r.version += 1
     r.save()
     bitacora(j, user, "editar", r, anterior=anterior, personas=n)
@@ -268,7 +275,7 @@ def mesas(fecha, rid, user, mesa):
 
 
 @transaction.atomic
-def entrada(fecha, rid, user, intento, cantidad):
+def entrada(fecha, rid, user, intento, cantidad, pase_id=None):
     j = obtener_jornada(fecha)
     r = obtener_reserva(j, rid)
     if j.fecha != timezone.localdate():
@@ -278,10 +285,16 @@ def entrada(fecha, rid, user, intento, cantidad):
         if anterior.reserva_id != rid or anterior.cantidad != cantidad:
             raise Conflicto("El intento ya fue registrado con otros datos.")
         return "repetida"
+    if pase_id is not None:
+        from .models import PaseDigital
+        from .pases import vigente
+        p = PaseDigital.objects.filter(pk=pase_id,reserva=r).first()
+        if not p or not vigente(p,r):
+            raise Conflicto("Este pase fue sustituido o ya no es válido.")
     if cantidad > r.personas-ingresados(r):
         raise Conflicto("La tanda supera los ingresos restantes.")
     Ingreso.objects.create(reserva=r, intento=intento, cantidad=cantidad, operador=user)
-    bitacora(j, user, "ingreso", r, cantidad=cantidad)
+    bitacora(j, user, "ingreso", r, cantidad=cantidad, via="pase" if pase_id is not None else "lista_manual", pase_id=pase_id)
     return "ingreso"
 
 

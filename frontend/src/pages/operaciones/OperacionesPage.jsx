@@ -12,6 +12,8 @@ import { Card } from '../../components/ui/Card'
 import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { ComprobanteDialog } from './ComprobanteDialog'
+import { PaseDialog } from './PaseDialog'
+import { ValidarPase } from './ValidarPase'
 import { ExtractoDialog } from './ExtractoDialog'
 import './operaciones.css'
 
@@ -63,6 +65,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
   const [movs,setMovs]=useState([])
   const [creditos,setCreditos]=useState([])
   const [bankDialog,setBankDialog]=useState('')
+  const [paseAbierto,setPaseAbierto]=useState(null)
   const [query,setQuery]=useState('')
   const [error,setError]=useState('')
   const [status,setStatus]=useState('')
@@ -205,6 +208,8 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
     </Card>
     {error&&<p className="op-error" role="alert">{error} <button onClick={load}>Reintentar</button></p>}
     {status&&<p className="op-note" role="status">{status}</p>}
+    {tab==='Puerta'&&door&&<ValidarPase despues={load}/>}
+    {paseAbierto&&<PaseDialog key={paseAbierto.id} pase={paseAbierto} close={()=>setPaseAbierto(null)}/>}
     {cash&&tab==='Caja'&&<Card>
       <div className="op-line"><h2>Comprobantes sin aplicar</h2><div className="op-actions"><Button variant="secondary" onClick={()=>{setStatus('');setBankDialog('extracto')}}>Importar extracto</Button><Button icon={Plus} onClick={capture}>Registrar comprobante</Button></div></div>
       {!movs.length&&<p>No hay comprobantes pendientes.</p>}
@@ -261,10 +266,11 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
             {r.faltantes?.length>0&&<small>Por completar: {r.faltantes.join(', ')}</small>}
             {cashView&&<><small>{currency(r.total)} total · {currency(r.pagado)} pagado</small>
               {r.pagos?.map(p=><small key={p.id}>{currency(p.valor)} · {p.pagador} · {p.cuenta} · {p.referencia}</small>)}</>}
-            <small>Pase v{r.version}</small></>}
+            <small>{r.pase?"Pase vigente · v"+r.pase.version:"Pase pendiente de ficha completa"}</small></>}
           </div>
           <div className="op-actions">
             {cash&&['Agenda','Caja'].includes(tab)&&<><Button variant="secondary" onClick={()=>edit(r)}>Editar</Button><Button variant="ghost" disabled={!options.length} onClick={()=>abonar(r)}>Aplicar abono</Button></>}
+            {['Agenda','Caja'].includes(tab)&&r.pase&&fecha>=hoy&&<Button variant="secondary" onClick={()=>setPaseAbierto(r.pase)}>Ver pase</Button>}
             {['Agenda','Caja'].includes(tab)&&r.avisos?.length>0&&<Link className="button button--ghost" to={'/operaciones/mensajes?grupo='+r.id+'&fecha='+fecha}>Mensajes ({r.avisos.length})</Link>}
             {admin&&tab==='Agenda'&&<><Button variant="ghost" onClick={()=>simple('Reprogramar '+r.grupo,groupUrl(r,'trasladar'),[textField('nueva','Nueva jornada',shift(fecha,1),'date'),textField('motivo','Acuerdo con el responsable')],'Se conserva el abono y se actualiza el pase.')}>Reprogramar</Button><Button variant="ghost" onClick={()=>simple('Cancelar '+r.grupo,groupUrl(r,'cancelar'),[textField('motivo','Acuerdo de cancelación')],'El abono queda registrado como retenido. El pase se invalida.')}>Cancelar</Button></>}
             {tab==='Servicio'&&service&&<Button variant="secondary" onClick={()=>simple('Mesas de '+r.grupo,groupUrl(r,'mesas'),[textField('mesa','Mesa o ubicación',r.mesa,'text',false)])}>Asignar mesa</Button>}

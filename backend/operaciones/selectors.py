@@ -10,7 +10,7 @@ FICHAS = ("identificacion", "nombres_factura", "direccion_factura", "telefono_fa
 
 def base_reservas():
     return Reserva.objects.select_related("jornada", "contacto").prefetch_related(
-        "ingresos", "avisos", "abonos__movimiento")
+        "ingresos", "avisos", "abonos__movimiento", "pases")
 
 
 def fila_movimiento(m):
@@ -32,6 +32,9 @@ def fila_reserva(r, rol):
         return item
     item.update(menu=r.menu, cobrables=r.cobrables, puestos=r.puestos)
     if rol in OPERACION:
+        from .pases import actual, ficha
+        pase = actual(r)
+        item["pase"] = ficha(pase) if pase else None
         hoy = timezone.localdate()
         pago = sum(x.movimiento.valor for x in r.abonos.all()) if rol in FINANZAS else None
         def vigente(a):
