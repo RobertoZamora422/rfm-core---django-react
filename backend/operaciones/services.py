@@ -8,7 +8,7 @@ from negocio.persona_services import crear_persona, PersonaDuplicadaError, busca
 from negocio.validators import normalizar_nombre_persona
 from rest_framework.exceptions import APIException, ValidationError, NotFound
 from .models import Aplicacion, Aviso, Gasto, Ingreso, Jornada, Movimiento, Registro, Reserva, CreditoBancario
-from .banco import normalizar_referencia, bloquear_cuenta, conciliar_movimiento, coincide
+from .banco import normalizar_referencia, bloquear_cuenta, conciliar_movimiento, coincide, credito_discrepante
 
 
 class Conflicto(APIException):
@@ -162,6 +162,8 @@ def verificar(mid, user):
     cuenta = Movimiento.objects.only("cuenta").get(pk=mid).cuenta
     bloquear_cuenta(cuenta)
     m = Movimiento.objects.select_for_update().get(pk=mid)
+    if m.cuenta != cuenta:
+        raise Conflicto("El comprobante cambió de cuenta. Actualiza antes de verificar.")
     credito = CreditoBancario.objects.filter(cuenta=m.cuenta, referencia=m.referencia).first()
     if credito and not coincide(m, credito):
         raise Conflicto("El extracto contiene esa referencia con otra fecha o importe. Revisa ambos registros.")
@@ -175,7 +177,11 @@ def verificar(mid, user):
 @transaction.atomic
 def aplicar(fecha, mid, user, *, rid=None, grupo=None, autorizacion=False, cocina=False):
     j = obtener_jornada(fecha)
+    cuenta = Movimiento.objects.only("cuenta").get(pk=mid).cuenta
+    bloquear_cuenta(cuenta)
     m = Movimiento.objects.select_for_update().get(pk=mid)
+    if m.cuenta != cuenta:
+        raise Conflicto("El comprobante cambió de cuenta. Actualiza antes de aplicarlo.")
     previa = Aplicacion.objects.filter(movimiento=m).first()
     if previa:
         return {"resultado": "ya_aplicado", "reserva_id": previa.reserva_id}
@@ -187,6 +193,8 @@ def aplicar(fecha, mid, user, *, rid=None, grupo=None, autorizacion=False, cocin
         m.save(update_fields=["jornada_sugerida", "observacion"])
         return {"resultado": motivo}
 
+    if credito_discrepante(m):
+        return pendiente("requiere_revision_bancaria")
     if rid is not None:
         r = obtener_reserva(j, rid)
         tipo = "abono"
@@ -204,8 +212,8 @@ def aplicar(fecha, mid, user, *, rid=None, grupo=None, autorizacion=False, cocin
         enlazar_contacto(grupo, grupo["responsable"])
         r = Reserva.objects.create(jornada=j, puestos=n, cobrables=n, **grupo)
         tipo = "confirmacion"
-        marcar_revision(j)
     app = Aplicacion.objects.create(movimiento=m, reserva=r)
+    marcar_revision(j)
     m.observacion = ""
     m.save(update_fields=["observacion"])
     bitacora(j, user, tipo, r, aplicacion=app.id, monto=m.valor)
@@ -234,6 +242,7 @@ def editar(fecha, rid, user, revision, datos, cocina=False):
     cambio = any(datos.get(k, getattr(r, k)) != getattr(r, k)
                  for k in ("personas", "hora", "grupo"))
     anterior = r.personas
+    total_anterior = r.total
     ficha_completa = not r.faltantes
     enlazar_contacto(datos, datos.get("responsable", r.responsable))
     for k, v in datos.items():
@@ -246,7 +255,9 @@ def editar(fecha, rid, user, revision, datos, cocina=False):
     if cambio or (ficha_completa and r.faltantes):
         r.version += 1
     r.save()
-    bitacora(j, user, "editar", r, anterior=anterior, personas=n)
+    if r.total != total_anterior:
+        marcar_revision(j)
+    bitacora(j, user, "editar", r, anterior=anterior, personas=n, total_anterior=total_anterior, total=r.total)
     if cambio:
         Aviso.objects.filter(reserva=r, estado="pendiente", tipo="cambio").update(estado="sustituido")
         aviso(r, f"cambio:{r.revision}", "cambio", "Actualizamos su reserva. " + resumen_cliente(r))
@@ -324,6 +335,7 @@ def cancelar(fecha, rid, user, motivo):
     r.revision += 1
     r.save()
     Aviso.objects.filter(reserva=r, estado="pendiente").update(estado="sustituido")
+    marcar_revision(j)
     bitacora(j, user, "cancelar", r, motivo=motivo)
 
 
@@ -369,8 +381,16 @@ def gasto(fecha, user, clave, concepto, valor):
 
 
 @transaction.atomic
-def conciliar(fecha, user, incluir, nota):
+def conciliar(fecha, user, incluir, nota, huella_revision=""):
+    from .revision import estado_revision
     j = obtener_jornada(fecha)
+    estado = estado_revision(j)
+    if incluir:
+        if estado["conflictos_aplicados"]:
+            raise Conflicto("Hay pagos aplicados con discrepancia bancaria; conserva la jornada separada hasta resolverlos.")
+        if huella_revision != estado["huella_revision"]:
+            raise Conflicto("Los datos revisados cambiaron o falta su huella. Actualiza y revisa nuevamente la jornada.")
     j.conciliada, j.nota_conciliacion = incluir, nota
-    j.save(update_fields=["conciliada", "nota_conciliacion"])
-    bitacora(j, user, "conciliar_core", incluir=incluir, nota=nota)
+    j.huella_conciliacion = estado["huella_revision"] if incluir else ""
+    j.save(update_fields=["conciliada", "nota_conciliacion", "huella_conciliacion"])
+    bitacora(j, user, "conciliar_core", incluir=incluir, nota=nota, huella=j.huella_conciliacion)

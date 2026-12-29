@@ -13,10 +13,11 @@ function CurrentLocation() {
   const location = useLocation()
   return <div data-testid="ruta">{location.pathname}{location.search}</div>
 }
-function renderPage(rol, initial='/operaciones/', authenticated=true, ocupacion=null){
-  apiClient.get.mockImplementation(async url=>({data:url.includes('/semana/')?{hoy:fecha,dias:[{fecha,grupos:1,personas:17}]}:url.includes('/movimientos/')||url.includes('/extractos/')?[]:{
+function renderPage(rol, initial='/operaciones/', authenticated=true, ocupacion=null, extras={}){
+  apiClient.get.mockImplementation(async url=>({data:url.includes('/semana/')?{hoy:fecha,dias:[{fecha,grupos:1,personas:17}]}:url.includes('/movimientos/')?extras.movimientos??[]:url.includes('/extractos/')?[]:{
     fecha,configurada:true,umbral_alerta:250,ocupacion:ocupacion??{umbral:250,pico_previsto:17,pico_posible:17,estado:'normal',grupos_horario_incompleto:1},personas:17,edicion:'Navideña',
-    grupos:[rol==='puerta'?grupo:{...grupo,responsable:'Responsable prueba',total:35700,pagado:15000,saldo:20700,tarifa:2100,menu:'Navideño',cobrables:17,avisos:[],faltantes:[]}],
+    grupos:[rol==='puerta'?grupo:{...grupo,responsable:'Responsable prueba',total:35700,pagado:15000,saldo:20700,tarifa:2100,menu:'Navideño',cobrables:17,avisos:[],faltantes:[],...extras.grupo}],
+    ...extras.jornada,
   }}))
   return render(<AuthContext.Provider value={{isAuthenticated:authenticated,isCheckingSession:false,login:vi.fn(),logout:vi.fn(),user:authenticated?{username:'usuario-ensayo',rol_operaciones:rol,is_staff:rol==='administracion'}:null}}>
     <MemoryRouter initialEntries={[initial]}><OperationsApp/><CurrentLocation/></MemoryRouter>
@@ -105,6 +106,27 @@ describe('Aplicación independiente de Operaciones',()=>{
     await screen.findByText('Coral')
     expect(screen.getByRole('alert')).toHaveTextContent('280 personas podrían coincidir')
     expect(screen.getByText(/2 grupo\(s\) con horario incompleto/)).toBeInTheDocument()
+  })
+  it('impide usar un comprobante disputado y omite inclusión si ya existe un pago disputado',async()=>{
+    renderPage('administracion','/operaciones/caja',true,null,{
+      movimientos:[{id:2,verificado:true,discrepancia:true,aplicable:false,valor:15000,pagador:'Banco de ensayo',cuenta:'Pichincha',referencia:'PRUEBA',fecha}],
+      grupo:{discrepancia_bancaria:true},
+      jornada:{conciliada:false,motivo_revision:'discrepancia_bancaria',huella_revision:'a'.repeat(64),conflictos_aplicados:[{grupo:'Coral',movimiento_id:1,valor:15000,cuenta:'Pichincha',referencia:'PRUEBA-APLICADO'}]}
+    })
+    expect(await screen.findByText('Pago en revisión')).toBeInTheDocument()
+    expect(screen.getByText('Discrepancia bancaria · no aplicable')).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Confirmar grupo'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('button',{name:'Revisar jornada'}))
+    expect(screen.queryByRole('option',{name:'Sí, verifiqué que no duplica CORE'})).not.toBeInTheDocument()
+  })
+  it('envía la huella de los registros que la administración revisó',async()=>{
+    const huella='b'.repeat(64)
+    renderPage('administracion','/operaciones/caja',true,null,{jornada:{huella_revision:huella,conciliada:false}})
+    fireEvent.click(await screen.findByRole('button',{name:'Revisar jornada'}))
+    fireEvent.change(screen.getByLabelText('Incluir en el consolidado'),{target:{value:'true'}})
+    fireEvent.change(screen.getByLabelText('Evidencia de revisión'),{target:{value:'Cotejo de prueba'}})
+    fireEvent.click(screen.getByRole('button',{name:'Guardar'}))
+    await waitFor(()=>expect(apiClient.post).toHaveBeenCalledWith(expect.stringContaining('/conciliar/'),{incluir:true,nota:'Cotejo de prueba',huella_revision:huella}))
   })
   it('rechaza fechas inexistentes o fuera de los límites del backend',()=>{
     expect(fechaValida('2026-02-30')).toBe(false)

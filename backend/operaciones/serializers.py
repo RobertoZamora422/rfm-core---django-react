@@ -109,6 +109,7 @@ class GastoInput(s.Serializer):
 
 class ConciliarInput(s.Serializer):
     incluir = s.BooleanField()
+    huella_revision = s.RegexField(r"^[a-f0-9]{64}$", required=False, allow_blank=True)
     nota = s.CharField(min_length=8, max_length=400)
 
 

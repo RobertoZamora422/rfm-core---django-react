@@ -233,11 +233,90 @@ class OperacionesTests(APITestCase):
         d=dashboard_financiero(self.fecha.month,self.fecha.year)["operaciones"]
         self.assertEqual(d["total"]["vendido"],35700)
         self.assertEqual(d["incluido"]["vendido"],0)
-        self.client.post(self.base+"conciliar/",{"incluir":True,"nota":"Cotejado con contratos de prueba"},format="json")
+        self.assertEqual(self.client.post(self.base+"conciliar/",{"incluir":True,"nota":"Cotejado con contratos de prueba",
+            "huella_revision":self.client.get(self.base).data["huella_revision"]},format="json").status_code,200)
         d=dashboard_financiero(self.fecha.month,self.fecha.year)["operaciones"]
         self.assertEqual(d["consolidado"]["ingresos"],"357.00")
         self.assertEqual(d["consolidado"]["costos_directos"],"120.00")
         self.assertEqual(d["consolidado"]["utilidad_neta"],"237.00")
+    def revisar(self, huella=None):
+        if huella is None:
+            huella = self.client.get(self.base).data["huella_revision"]
+        return self.client.post(self.base+"conciliar/",{"incluir":True,"nota":"Revisión de prueba",
+            "huella_revision":huella},format="json")
+    def test_revisar_requiere_huella_y_cambios_invalidan(self):
+        rid=self.coral()
+        self.assertEqual(self.revisar("").status_code,409)
+        self.assertEqual(self.revisar().status_code,200)
+        anterior=self.client.get(self.base).data["huella_revision"]
+        self.assertTrue(self.client.get(self.base).data["conciliada"])
+        mid=self.pago("nuevo",100)
+        self.assertEqual(self.client.post(self.url(rid,"abonar"),{"movimiento":mid}).data["resultado"],"abono")
+        self.assertFalse(self.client.get(self.base).data["conciliada"])
+        self.assertEqual(self.revisar(anterior).status_code,409)
+        self.assertEqual(self.revisar().status_code,200)
+        self.assertEqual(self.client.post(self.url(rid,"editar"),{"revision":1,"personas":18},format="json").status_code,200)
+        self.assertFalse(self.client.get(self.base).data["conciliada"])
+        self.assertEqual(self.revisar().status_code,200)
+        self.assertEqual(self.client.post(self.url(rid,"cancelar"),{"motivo":"Prueba"}).status_code,200)
+        self.assertFalse(self.client.get(self.base).data["conciliada"])
+        self.assertEqual(Aplicacion.objects.count(),2)
+        self.assertEqual(dashboard_financiero(self.fecha.month,self.fecha.year)["operaciones"]["incluido"]["jornadas"],0)
+    def test_cambio_core_invalida_sin_modificar_jornada(self):
+        from financiero.models import GastoAdicional
+        self.coral()
+        self.assertEqual(self.revisar().status_code,200)
+        anterior=self.client.get(self.base).data["huella_revision"]
+        GastoAdicional.objects.create(concepto="Prueba CORE",valor="10.00",fecha=self.fecha)
+        datos=self.client.get(self.base).data
+        self.assertTrue(Jornada.objects.get(fecha=self.fecha).conciliada)
+        self.assertFalse(datos["conciliada"])
+        self.assertEqual(datos["motivo_revision"],"datos_cambiaron")
+        self.assertEqual(datos["gastos_core"][0]["valor"],"10.00")
+        self.assertEqual(self.revisar(anterior).status_code,409)
+        self.assertEqual(dashboard_financiero(self.fecha.month,self.fecha.year)["operaciones"]["incluido"]["jornadas"],0)
+    def test_pago_aplicado_con_discrepancia_preserva_registro_y_excluye_consolidado(self):
+        mid=self.pago("DISPUTADO",15000)
+        rid=self.confirmar(mid=mid).data["reserva_id"]
+        self.assertEqual(self.revisar().status_code,200)
+        respuesta=self.client.post("/api/operaciones/extractos/",{"cuenta":"Pichincha","confirmado":True,
+            "creditos":[{"referencia":"DISPUTADO","valor":14000,"fecha":str(self.hoy),"pagador":"Ficticio"}]},format="json")
+        self.assertEqual(respuesta.data["conflictos"],1)
+        datos=self.client.get(self.base).data
+        self.assertFalse(datos["conciliada"])
+        self.assertEqual(datos["motivo_revision"],"discrepancia_bancaria")
+        self.assertEqual(datos["conflictos_aplicados"][0]["movimiento_id"],mid)
+        self.assertEqual(datos["grupos"][0]["pagado"],15000)
+        self.assertTrue(datos["grupos"][0]["discrepancia_bancaria"])
+        self.assertNotIn("confirmacion",[a["tipo"] for a in datos["grupos"][0]["avisos"]])
+        self.assertEqual(self.revisar().status_code,409)
+        self.assertEqual(Aplicacion.objects.filter(reserva_id=rid,movimiento_id=mid).count(),1)
+        d=dashboard_financiero(self.fecha.month,self.fecha.year)["operaciones"]
+        self.assertEqual(d["incluido"]["jornadas"],0)
+        self.assertEqual(d["total"]["cobrado"],15000)
+        self.assertEqual((d["jornadas_en_disputa"],d["cobros_en_disputa"]),(1,15000))
+    def test_roles_usando_token_real_y_minimo_privilegio(self):
+        rid=self.coral()
+        for nombre, accesofinanzas in [("Caja",True),("Atención",False),("Servicio",False),("Puerta",False)]:
+            u=self.operador(nombre)
+            c=APIClient()
+            r=c.post("/api/auth/login/",{"username":u.username,"password":"prueba"})
+            self.assertEqual(r.status_code,200,r.data)
+            c.credentials(HTTP_AUTHORIZATION="Token "+r.data["auth"]["token"])
+            j=c.get(self.base)
+            self.assertEqual(j.status_code,200)
+            self.assertIn("no-store",j["Cache-Control"])
+            self.assertEqual("pagado" in j.data["grupos"][0],accesofinanzas)
+            self.assertEqual(c.get("/api/operaciones/movimientos/").status_code,200 if accesofinanzas else 403)
+            self.assertEqual(c.get("/api/operaciones/extractos/").status_code,200 if accesofinanzas else 403)
+            self.assertEqual(c.get("/api/contratos/").status_code,403)
+            self.assertEqual(c.get("/api/personas/").status_code,403)
+            self.assertEqual(c.post(self.base+"conciliar/",{}).status_code,403)
+            if not accesofinanzas:
+                self.assertEqual(c.post(self.url(rid,"editar"),{}).status_code,403)
+            u.groups.clear()
+            self.assertEqual(c.get(self.base).status_code,403)
+        self.assertEqual(APIClient().get(self.base).status_code,401)
     def test_transaccion_pagoyaviso_reversion(self):
         mid=self.pago("fallo",15000)
         with patch("operaciones.services.aviso",side_effect=RuntimeError("simulado")):

@@ -76,7 +76,7 @@ class JornadaView(Operaciones):
 class Movimientos(Operaciones):
     roles = FINANZAS
     def get(self, request):
-        qs = Movimiento.objects.filter(aplicacion__isnull=True).order_by("-fecha", "-id")
+        qs = banco.anotar_discrepancias(Movimiento.objects.filter(aplicacion__isnull=True)).order_by("-fecha", "-id")
         return Response([fila_movimiento(m) for m in qs[:200]])
 
     def post(self, request):

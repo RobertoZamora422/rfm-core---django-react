@@ -91,3 +91,34 @@ class BancoAPI(TestCase):
             self.client.force_authenticate(u)
             self.assertEqual(self.client.get(self.url).status_code,403)
             self.assertEqual(self.importar(self.fila()).status_code,403)
+
+    def test_verificado_disputado_no_se_aplica_y_solo_admin_corrige(self):
+        mid=self.captura(valor=12000).data["id"]
+        self.assertEqual(self.client.post(self.murl+f"{mid}/verificar/",{"aceptado":True},format="json").status_code,200)
+        self.assertEqual(self.importar(self.fila()).data["conflictos"],1)
+        m=self.client.get(self.murl).data[0]
+        self.assertTrue(m["verificado"])
+        self.assertFalse(m["aplicable"])
+        self.assertTrue(m["discrepancia"])
+        base=f"/api/operaciones/jornadas/{self.fecha}/"
+        self.assertEqual(self.client.put(base,{"umbral_alerta":250,"edicion":"Especial"}).status_code,200)
+        r=self.client.post(base+"confirmar/",dict(movimiento=mid,grupo="Coral",responsable="Prueba",
+            personas=10,menu="Cena",tarifa=2100,hora="19:30"),format="json")
+        self.assertEqual(r.data["resultado"],"requiere_revision_bancaria")
+        self.assertFalse(Aplicacion.objects.exists())
+        caja=get_user_model().objects.create_user("operador-test")
+        caja.groups.add(Group.objects.create(name="RFM Caja"))
+        self.client.force_authenticate(caja)
+        correccion=self.murl+f"{mid}/corregir/"
+        d={**self.fila(),"cuenta":"Pichincha","motivo":"Extracto exacto"}
+        self.assertEqual(self.client.post(correccion,d,format="json").status_code,409)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(correccion,{**d,"valor":1},format="json").status_code,409)
+        r=self.client.post(correccion,d,format="json")
+        self.assertEqual(r.status_code,200,r.data)
+        self.assertTrue(r.data["aplicable"])
+        auditoria=CorreccionComprobante.objects.get()
+        self.assertEqual((auditoria.anterior["valor"],auditoria.nuevo["valor"]),(12000,12500))
+        self.assertTrue(auditoria.anterior["verificado"])
+        self.assertTrue(auditoria.nuevo["verificado"])
+        self.assertFalse(Aplicacion.objects.exists())

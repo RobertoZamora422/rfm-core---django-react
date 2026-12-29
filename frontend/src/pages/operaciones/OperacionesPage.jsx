@@ -26,7 +26,7 @@ const checkbox = (name,label) => ({name,label,type:'checkbox',value:false})
 const numberField = (name,label,value,min=1,max=32767,step=1) => textField(name,label,value,'number',true,{min,max,step})
 const selectField = (name,label,options,value=options[0]?.value??options[0]??'') => ({name,label,options,value,type:'select',required:true})
 const endpoint = fecha => '/operaciones/jornadas/'+fecha+'/'
-const pendingLabel = s => ({sin_cupo:'En revisión: abono pendiente por la antigua regla de cupo. Puede aplicarse si corresponde.',fecha_pasada:'La jornada ya pasó; revisa el pago.',requiere_autorizacion_pago_total_y_cocina:'Para hoy se requiere autorización de administración, cocina y pago completo.',requiere_cocina:'Falta la autorización de cocina.',ya_aplicado:'Este movimiento ya estaba aplicado.'})[s]
+const pendingLabel = s => ({sin_cupo:'En revisión: abono pendiente por la antigua regla de cupo. Puede aplicarse si corresponde.',fecha_pasada:'La jornada ya pasó; revisa el pago.',requiere_autorizacion_pago_total_y_cocina:'Para hoy se requiere autorización de administración, cocina y pago completo.',requiere_cocina:'Falta la autorización de cocina.',ya_aplicado:'Este movimiento ya estaba aplicado.',requiere_revision_bancaria:'Pago en revisión: los datos no coinciden con el extracto. No se aplicó el abono.'})[s]
 
 const alertaOcupacion = o => {
   if (!o || !['prevista','posible'].includes(o.estado)) return ''
@@ -148,7 +148,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       note:'Este valor es una referencia operativa para administración, no un aforo máximo ni un bloqueo de reservas.',
       run:v=>apiClient.put(base,{umbral_alerta:Number(v.umbral_alerta),edicion:v.edicion})})
   }
-  const unassigned = movs.filter(m=>m.verificado)
+  const unassigned = movs.filter(m=>m.verificado&&!m.discrepancia&&m.aplicable!==false)
   const options=unassigned.map(m=>({value:m.id,label:currency(m.valor)+' · '+m.pagador+' · '+m.cuenta+' '+m.referencia}))
   function capture(){setBankDialog('comprobante');setStatus('')}
   function correction(m){
@@ -156,7 +156,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       selectField('cuenta','Cuenta receptora',banks,m.cuenta),textField('referencia','Referencia bancaria',m.referencia),
       textField('fecha','Fecha del ingreso',m.fecha,'date'),textField('pagador','Pagador',m.pagador),
       numberField('valor','Importe ($)',m.valor/100,.01,1000000,.01),textField('motivo','Motivo de la corrección (mínimo 8 caracteres)')],
-      'Únicamente se pueden corregir comprobantes que todavía no se han verificado.',
+      m.verificado&&m.discrepancia?'Solo Administración puede corregir este pago no aplicado; los datos deben coincidir exactamente con el extracto. Se conserva la corrección auditada.':'Únicamente se pueden corregir comprobantes que todavía no se han verificado.',
       v=>({...v,valor:money(v.valor)}))
   }
   function capturarCredito(c){
@@ -233,6 +233,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         <small>{dateLabel(d.fecha,{weekday:'short'})}</small><strong>{d.fecha.slice(-2)}</strong><span>{d.grupos} grupos</span>
         <small className="op-week__guests">{d.personas??0} pers.</small>
         {cashView&&d.por_revisar>0&&<small>{d.por_revisar} por revisar</small>}
+        {cashView&&d.pagos_disputados>0&&<small className="op-week-alert">{d.pagos_disputados} pagos en revisión</small>}
         {d.ocupacion?.estado && d.ocupacion.estado!=='normal'&&<small className="op-week-alert">Revisar coincidencia</small>}</button>)}</div>
     </Card>
     {error&&<p className="op-error" role="alert">{error} <button onClick={load}>Reintentar</button></p>}
@@ -242,7 +243,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
     {cash&&tab==='Caja'&&<Card>
       <div className="op-line"><h2>Comprobantes sin aplicar</h2><div className="op-actions"><Button variant="secondary" onClick={()=>{setStatus('');setBankDialog('extracto')}}>Importar extracto</Button><Button icon={Plus} onClick={capture}>Registrar comprobante</Button></div></div>
       {!movs.length&&<p>No hay comprobantes pendientes.</p>}
-      {movs.map(m=><div className="op-row" key={m.id}><div><strong>{currency(m.valor)} · {m.pagador}</strong><small>{m.cuenta} · {m.referencia} · {m.fecha}</small><small>{pendingLabel(m.observacion)??(m.verificado?(m.verificacion==='extracto'?'Conciliado con extracto · por aplicar':'Verificado manualmente · por aplicar'):'Pendiente de verificación')}</small></div>{!m.verificado&&<div className="op-actions"><Button variant="ghost" onClick={()=>correction(m)}>Corregir</Button><Button variant="secondary" onClick={()=>verify(m)}>Verificar</Button></div>}</div>)}
+      {movs.map(m=><div className="op-row" key={m.id}><div><strong>{currency(m.valor)} · {m.pagador}</strong><small>{m.cuenta} · {m.referencia} · {m.fecha}</small><small>{m.discrepancia?'Discrepancia bancaria · no aplicable':pendingLabel(m.observacion)??(m.verificado?(m.verificacion==='extracto'?'Conciliado con extracto · por aplicar':'Verificado manualmente · por aplicar'):'Pendiente de verificación')}</small></div>{(!m.verificado||(admin&&m.discrepancia))&&<div className="op-actions"><Button variant="ghost" onClick={()=>correction(m)}>Corregir</Button>{!m.verificado&&!m.discrepancia&&<Button variant="secondary" onClick={()=>verify(m)}>Verificar</Button>}</div>}</div>)}
     </Card>}
     {cash&&tab==='Caja'&&<Card>
       <div className="op-line"><h2>Conciliación bancaria</h2><small>Últimos 200 créditos importados</small></div>
@@ -260,7 +261,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         <div className="op-line"><h2>{dateLabel(fecha)}</h2>{admin&&<Button variant="secondary" onClick={config}>Configurar</Button>}</div>
         <div className="op-metrics"><div><small>Grupos confirmados</small><strong>{groups.length}</strong></div><div><small>Personas previstas</small><strong>{active.personas}</strong></div>
           <div><small>{tab==='Puerta'?'Ingresaron':'Pico simultáneo posible'}</small><strong>{tab==='Puerta'?total('ingresados'):active.ocupacion?.pico_posible??'—'}</strong></div>
-          {cash&&['Agenda','Caja'].includes(tab)&&<><div><small>Cobrado</small><strong>{currency(total('pagado'))}</strong></div><div><small>Por cobrar</small><strong>{currency(total('saldo'))}</strong></div></>}
+          {cash&&['Agenda','Caja'].includes(tab)&&<><div><small>{active.conflictos_aplicados?.length?'Cobros registrados':'Cobrado'}</small><strong>{currency(total('pagado'))}</strong></div><div><small>Por cobrar</small><strong>{currency(total('saldo'))}</strong></div></>}
           {tab==='Servicio'&&<div><small>Platos comprometidos</small><strong>{total('cobrables')}</strong></div>}</div>
         {tab!=='Puerta'&&active.ocupacion&&<div className="op-occupancy-detail"><small>Referencia de advertencia: {active.ocupacion.umbral} personas simultáneas.</small>{active.ocupacion.grupos_horario_incompleto>0&&<small>{active.ocupacion.grupos_horario_incompleto} grupo(s) con horario incompleto. La coincidencia es estimada; confirma entradas y salidas.</small>}</div>}
       </Card>
@@ -290,13 +291,13 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
             {tab==='Puerta'&&<><small>Código {r.codigo}</small><progress value={r.ingresados} max={r.personas}/><small>{r.ingresados} dentro · faltan {r.personas-r.ingresados}</small></>}
             {tab==='Servicio'&&<small>{r.menu} · {r.cobrables} platos</small>}
             {(cashView||attentionView)&&<><small>Responsable: {r.responsable||'Por confirmar'}</small><div className="op-statusbar">
-              {cashView&&<span className={'op-pill '+(r.saldo?'op-pill--warning':'')}>{r.saldo?currency(r.saldo)+' pendiente':r.a_favor?currency(r.a_favor)+' a favor':'Pagado'}</span>}
+              {cashView&&<span className={'op-pill '+(r.saldo||r.discrepancia_bancaria?'op-pill--warning':'')}>{r.discrepancia_bancaria?'Pago en revisión':r.saldo?currency(r.saldo)+' pendiente':r.a_favor?currency(r.a_favor)+' a favor':'Pagado'}</span>}
               <span className={'op-pill '+(r.faltantes?.length?'op-pill--warning':'')}>{r.faltantes?.length?'Ficha incompleta':'Ficha completa'}</span>
               {r.vencido&&cashView&&<span className="op-pill op-pill--warning">Saldo vencido</span>}
             </div>
             {r.faltantes?.length>0&&<small>Por completar: {r.faltantes.join(', ')}</small>}
-            {cashView&&<><small>{currency(r.total)} total · {currency(r.pagado)} pagado</small>
-              {r.pagos?.map(p=><small key={p.id}>{currency(p.valor)} · {p.pagador} · {p.cuenta} · {p.referencia}</small>)}</>}
+            {cashView&&<><small>{currency(r.total)} total · {currency(r.pagado)} {r.discrepancia_bancaria?'registrado (en revisión)':'pagado'}</small>
+              {r.pagos?.map(p=><small key={p.id}>{currency(p.valor)} · {p.pagador} · {p.cuenta} · {p.referencia}{p.discrepancia?' · En revisión bancaria':''}</small>)}</>}
             <small>{r.pase?"Pase vigente · v"+r.pase.version:"Pase pendiente de ficha completa"}</small></>}
           </div>
           <div className="op-actions">
@@ -314,9 +315,12 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       {admin&&tab==='Caja'&&<Card>
         <div className="op-line"><h2>Gastos de jornada</h2><Button variant="secondary" onClick={()=>simple('Registrar gasto compartido',base+'gasto/',[textField('clave','Referencia única del gasto'),textField('concepto','Concepto'),numberField('valor','Valor ($)','',0.01,1000000,0.01)],'Ejemplo: una sola referencia para el DJ de la jornada.',v=>({...v,valor:money(v.valor)}))}>Agregar gasto</Button></div>
         {active.gastos?.map(g=><p key={g.clave}>{g.concepto} · {currency(g.valor)}</p>)}
-        <hr/><h2>Conciliación con RFM CORE</h2><p>{active.conciliada?'Jornada incluida en el consolidado.':'Pendiente de verificar que no duplique contratos y costos ya registrados.'}</p>
+        <hr/><h2>Conciliación con RFM CORE</h2><p>{active.conciliada?'Jornada incluida en el consolidado.':({discrepancia_bancaria:'Jornada excluida: existe un pago aplicado con discrepancia bancaria.',revision_anterior_sin_huella:'La revisión anterior requiere validarse de nuevo con el registro verificable.',datos_cambiaron:'Los datos cambiaron desde la revisión; vuelve a cotejarlos.'})[active.motivo_revision]??'Pendiente de verificar que no duplique contratos y costos ya registrados.'}</p>
+        {active.conflictos_aplicados?.map(c=><p className="op-error" key={c.movimiento_id}>{c.grupo} · {currency(c.valor)} · {c.cuenta} · {c.referencia}. Requiere revisión administrativa del pago aplicado; no se modifica automáticamente.</p>)}
         {active.contratos_core?.map(c=><p key={c.id}>Contrato #{c.id} · {c.nombre} · {currency(Number(c.valor)*100)} · {c.estado}</p>)}
-        <Button variant="secondary" onClick={()=>simple('Revisar consolidación',base+'conciliar/',[selectField('incluir','Incluir en el consolidado',[{value:'true',label:'Sí, verifiqué que no duplica CORE'},{value:'false',label:'No, conservar separado'}],active.conciliada?'true':'false'),textField('nota','Evidencia de revisión',active.nota_conciliacion??'')], 'Revisa los contratos y costos existentes de esta fecha antes de incluirla.',v=>({...v,incluir:v.incluir==='true'}))}>Revisar jornada</Button>
+        {active.costos_core?.map(c=><p key={c.id}>Costo directo CORE · Contrato #{c.contrato} · {c.concepto} · {currency(Number(c.valor)*100)}</p>)}
+        {active.gastos_core?.map(c=><p key={c.id}>Gasto adicional CORE · {c.concepto} · {currency(Number(c.valor)*100)}</p>)}
+        <Button variant="secondary" onClick={()=>simple('Revisar consolidación',base+'conciliar/',[selectField('incluir','Incluir en el consolidado',[...(!active.conflictos_aplicados?.length?[{value:'true',label:'Sí, verifiqué que no duplica CORE'}]:[]),{value:'false',label:'No, conservar separado'}],active.conciliada?'true':'false'),textField('nota','Evidencia de revisión',active.nota_conciliacion??'')], 'Coteja contratos, costos y gastos existentes. Si cambian los datos, será necesario revisar nuevamente.',v=>({...v,incluir:v.incluir==='true',huella_revision:active.huella_revision??''}))}>Revisar jornada</Button>
       </Card>}
     </>}
     <FormDialog key={spec?.title??'closed'} spec={spec} busy={busy} failure={failure} close={close} submit={submit}/>

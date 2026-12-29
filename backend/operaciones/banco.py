@@ -3,6 +3,7 @@ import hashlib
 import json
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from .models import CuentaConciliacion, CreditoBancario, LoteBancario, Movimiento, Aplicacion
@@ -24,6 +25,16 @@ def bloquear_cuenta(cuenta):
 def coincide(mov, credito):
     return (mov.cuenta == credito.cuenta and mov.referencia == credito.referencia
             and mov.fecha == credito.fecha and mov.valor == credito.valor)
+
+
+def anotar_discrepancias(qs):
+    creditos = CreditoBancario.objects.filter(cuenta=OuterRef("cuenta"), referencia=OuterRef("referencia"))
+    return qs.annotate(discrepancia=Exists(creditos.exclude(fecha=OuterRef("fecha"), valor=OuterRef("valor"))))
+
+
+def credito_discrepante(mov):
+    return CreditoBancario.objects.filter(cuenta=mov.cuenta, referencia=mov.referencia).exclude(
+        fecha=mov.fecha, valor=mov.valor).first()
 
 
 def vincular(mov, credito, usuario):
@@ -130,9 +141,14 @@ def corregir_comprobante(mid, datos, usuario):
     m = Movimiento.objects.select_for_update().get(pk=mid)
     if m.cuenta != anterior_cuenta:
         raise Conflicto("El comprobante cambió. Actualiza la lista.")
-    if m.verificado or Aplicacion.objects.filter(movimiento=m).exists():
-        raise Conflicto("Un pago verificado no se puede modificar por esta vía.")
+    if Aplicacion.objects.filter(movimiento=m).exists():
+        raise Conflicto("Un pago aplicado no se modifica por esta vía. Requiere revisión administrativa.")
     clave = normalizar_referencia(datos["referencia"])
+    disputado = credito_discrepante(m) if m.verificado else None
+    if m.verificado and not (usuario.is_staff and disputado
+            and nueva_cuenta == m.cuenta and clave == m.referencia
+            and datos["fecha"] == disputado.fecha and datos["valor"] == disputado.valor):
+        raise Conflicto("Un pago verificado solo se corrige por administración contra el extracto contradictorio exacto, antes de aplicarlo.")
     if Movimiento.objects.exclude(pk=m.pk).filter(cuenta=nueva_cuenta, referencia=clave).exists():
         raise Conflicto("Ya existe otro comprobante con esa cuenta y referencia.")
     columnas = ("cuenta", "referencia", "fecha", "valor", "pagador", "jornada_sugerida")
@@ -140,12 +156,25 @@ def corregir_comprobante(mid, datos, usuario):
         return {k: getattr(m, k).isoformat() if hasattr(getattr(m, k), "isoformat")
                 else getattr(m, k) for k in columnas}
     anterior = estado()
+    if disputado:
+        anterior.update(verificado=m.verificado, verificado_por=m.verificado_por_id,
+                        verificado_en=m.verificado_en.isoformat() if m.verificado_en else None)
+        m.verificado, m.verificado_por, m.verificado_en = False, None, None
+        m.evidencia_banco = None
+        m.observacion = ""
     for k in columnas:
         if k in datos:
             setattr(m, k, clave if k == "referencia" else datos[k])
-    m.save(update_fields=list(columnas))
-    if anterior != estado():
-        CorreccionComprobante.objects.create(movimiento=m, anterior=anterior,
-            nuevo=estado(), motivo=datos["motivo"], operador=usuario)
+    campos = list(columnas)
+    if disputado:
+        campos += ["verificado","verificado_por","verificado_en","evidencia_banco","observacion"]
+    m.save(update_fields=campos)
     conciliar_movimiento(m, usuario)
+    nuevo = estado()
+    if disputado:
+        nuevo.update(verificado=m.verificado, verificado_por=m.verificado_por_id,
+                     verificado_en=m.verificado_en.isoformat() if m.verificado_en else None)
+    if anterior != nuevo:
+        CorreccionComprobante.objects.create(movimiento=m, anterior=anterior,
+            nuevo=nuevo, motivo=datos["motivo"], operador=usuario)
     return m

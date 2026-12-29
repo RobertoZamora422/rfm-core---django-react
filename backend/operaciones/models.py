@@ -13,6 +13,7 @@ class Jornada(m.Model):
     cierre = m.JSONField(null=True, blank=True)
     conciliada = m.BooleanField(default=False)
     nota_conciliacion = m.TextField(blank=True)
+    huella_conciliacion = m.CharField(max_length=64, blank=True, default="")
     class Meta:
         constraints = [
             m.CheckConstraint(condition=m.Q(umbral_alerta__gte=1), name="op_umbral_alerta_valido"),

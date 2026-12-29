@@ -3,6 +3,8 @@ from django.db.models import Prefetch, Q
 from django.utils import timezone
 from .models import Aplicacion, Aviso, Jornada, Movimiento, Reserva
 from .ocupacion import evaluar, evaluar_jornada
+from .banco import anotar_discrepancias, credito_discrepante
+from .revision import core_por_fechas, estado_revision, prefetch_abonos
 
 FINANZAS = {"administracion", "caja"}
 OPERACION = FINANZAS | {"atencion"}
@@ -11,14 +13,16 @@ FICHAS = ("identificacion", "nombres_factura", "direccion_factura", "telefono_fa
 
 def base_reservas():
     return Reserva.objects.select_related("jornada", "contacto").prefetch_related(
-        "ingresos", "avisos", "abonos__movimiento", "pases")
+        "ingresos", "avisos", prefetch_abonos(), "pases")
 
 
 def fila_movimiento(m):
+    conflicto = m.discrepancia if hasattr(m, "discrepancia") else bool(credito_discrepante(m))
     return dict(id=m.id, cuenta=m.cuenta, referencia=m.referencia, fecha=m.fecha.isoformat(),
                 pagador=m.pagador, valor=m.valor, verificado=m.verificado,
-                observacion=m.observacion, jornada_sugerida=m.jornada_sugerida,
-                verificacion="extracto" if m.evidencia_banco_id else "manual" if m.verificado else "pendiente")
+                observacion=m.observacion, jornada_sugerida=m.jornada_sugerida, discrepancia=conflicto,
+                aplicable=m.verificado and not conflicto,
+                verificacion="conflicto" if conflicto else "extracto" if m.evidencia_banco_id else "manual" if m.verificado else "pendiente")
 
 
 def fila_reserva(r, rol):
@@ -38,9 +42,11 @@ def fila_reserva(r, rol):
         item["pase"] = ficha(pase) if pase else None
         hoy = timezone.localdate()
         pago = sum(x.movimiento.valor for x in r.abonos.all()) if rol in FINANZAS else None
+        disputa = any(a.movimiento.discrepancia for a in r.abonos.all()) if rol in FINANZAS else False
         def vigente(a):
             return (a.estado == "pendiente" and r.activa and r.jornada.fecha >= hoy
                     and (rol in FINANZAS or a.tipo in {"datos", "pase"})
+                    and (not disputa or a.tipo in {"datos", "pase"})
                     and (a.tipo != "recordatorio" or (r.jornada.fecha == hoy+timedelta(days=1)
                                                       and pago is not None and r.total > pago)))
         item.update(nombre_grupo=r.grupo, responsable=r.responsable, contacto=r.contacto_id,
@@ -49,7 +55,7 @@ def fila_reserva(r, rol):
                             if vigente(a)])
         # Atención ve qué falta, caja y administración pueden recuperar los datos fiscales.
         if rol in FINANZAS:
-            item.update(telefono_contacto=r.contacto.telefono if r.contacto else "", tarifa=r.tarifa, total=r.total, pagado=pago, saldo=max(r.total-pago, 0),
+            item.update(discrepancia_bancaria=disputa, telefono_contacto=r.contacto.telefono if r.contacto else "", tarifa=r.tarifa, total=r.total, pagado=pago, saldo=max(r.total-pago, 0),
                         a_favor=max(pago-r.total, 0), vencido=r.jornada.fecha <= timezone.localdate()
                         and r.total > pago, pagos=[fila_movimiento(x.movimiento) for x in r.abonos.all()],
                         **{k: getattr(r, k) for k in FICHAS})
@@ -77,6 +83,8 @@ def semana(fecha, rol):
             row.update(grupos=len(rs), personas=sum(r.personas for r in rs),
                        ocupacion=evaluar(dia, j.umbral_alerta, todas))
             if rol in FINANZAS:
+                row["pagos_disputados"] = sum(1 for r in j.reservas.all() for a in r.abonos.all()
+                                             if a.movimiento.discrepancia)
                 row["saldo"] = sum(max(r.total-sum(a.movimiento.valor for a in r.abonos.all()), 0)
                                    for r in rs)
         if rol in FINANZAS:
@@ -98,17 +106,20 @@ def jornada(fecha, rol):
                 personas=sum(r.personas for r in activos),
                 grupos=[fila_reserva(r, rol) for r in (rs if rol in FINANZAS else activos)])
     if rol in FINANZAS:
-        from financiero.models import Contrato
-        data["contratos_core"] = [
-            dict(id=c.id, nombre=c.persona.nombre, valor=str(c.valor_final),
-                 abonado=str(c.monto_abonado), estado=c.estado_contrato)
-            for c in Contrato.objects.filter(fecha_evento=fecha).select_related("persona")
-        ]
-        data.update(conciliada=j.conciliada, nota_conciliacion=j.nota_conciliacion,
-                    gastos=list(j.gastos.values("clave", "concepto", "valor")),
-                    movimientos=[fila_movimiento(m) for m in Movimiento.objects.filter(
+        core = core_por_fechas([fecha])[fecha]
+        gastos = list(j.gastos.all())
+        data["contratos_core"] = [dict(id=c["id"], nombre=c["persona__nombre"],
+            valor=str(c["valor_final"]), abonado=str(c["monto_abonado"]), estado=c["estado_contrato"])
+            for c in core["contratos"]]
+        data["costos_core"] = [dict(id=c["id"], contrato=c["contrato_id"], concepto=c["concepto"],
+            valor=str(c["valor"])) for c in core["costos"]]
+        data["gastos_core"] = [dict(id=g["id"], concepto=g["concepto"], valor=str(g["valor"]))
+            for g in core["adicionales"]]
+        data.update(**estado_revision(j, rs, gastos, core), nota_conciliacion=j.nota_conciliacion,
+                    gastos=[dict(clave=g.clave,concepto=g.concepto,valor=g.valor) for g in gastos],
+                    movimientos=[fila_movimiento(m) for m in anotar_discrepancias(Movimiento.objects.filter(
                         aplicacion__isnull=True).filter(Q(jornada_sugerida=fecha) |
-                                                       Q(jornada_sugerida__isnull=True)).order_by("fecha", "id")])
+                                                       Q(jornada_sugerida__isnull=True))).order_by("fecha", "id")])
     return data
 
 
@@ -120,6 +131,9 @@ def periodo(inicio, fin):
         return dict(jornadas=0, grupos=0, vendido=0, cobrado=0, saldo=0, credito=0,
                     retenido=0, gastos=0)
     total, incluido = totales(), totales()
+    jornadas_en_disputa, cobros_en_disputa = 0, 0
+    js = list(js)
+    core = core_por_fechas([j.fecha for j in js])
     for j in js:
         d = totales()
         d["jornadas"] = 1
@@ -133,12 +147,19 @@ def periodo(inicio, fin):
                 d["credito"] += max(0, recibido-r.total)
             else:
                 d["retenido"] += recibido
-        d["gastos"] = sum(x.valor for x in j.gastos.all())
+        gastos = list(j.gastos.all())
+        d["gastos"] = sum(x.valor for x in gastos)
+        revision = estado_revision(j, list(j.reservas.all()), gastos, core[j.fecha])
+        vigente = revision["conciliada"]
+        conflictos = revision["conflictos_aplicados"]
+        jornadas_en_disputa += bool(conflictos)
+        cobros_en_disputa += sum(c["valor"] for c in conflictos)
         for k, v in d.items():
             total[k] += v
-            if j.conciliada:
+            if vigente:
                 incluido[k] += v
     cobros = Aplicacion.objects.filter(movimiento__fecha__range=[inicio, fin]).select_related("movimiento")
     return dict(total=total, incluido=incluido,
+                jornadas_en_disputa=jornadas_en_disputa, cobros_en_disputa=cobros_en_disputa,
                 jornadas_por_conciliar=total["jornadas"]-incluido["jornadas"],
                 cobros_por_fecha_movimiento=sum(a.movimiento.valor for a in cobros))

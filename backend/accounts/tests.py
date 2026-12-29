@@ -170,3 +170,26 @@ class AuthApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotEqual(response.data["auth"]["token"], token.key)
+
+    def test_cambio_clave_revoca_token_y_respuestas_privadas_no_cachean(self):
+        r=self.client.post("/api/auth/login/",{"username":"admin","password":"test-pass"},format="json")
+        self.assertEqual(r.status_code,200)
+        self.assertIn("no-store",r["Cache-Control"])
+        self.client.credentials(HTTP_AUTHORIZATION="Token "+r.data["auth"]["token"])
+        self.assertEqual(self.client.get("/api/auth/me/").status_code,200)
+        self.user.set_password("nueva-clave-prueba")
+        self.user.save(update_fields=["password"])
+        self.assertFalse(Token.objects.filter(user=self.user).exists())
+        r=self.client.get("/api/auth/me/")
+        self.assertEqual(r.status_code,401)
+        self.assertIn("no-store",r["Cache-Control"])
+
+    def test_desactivacion_revoca_token_incluso_si_reactivado(self):
+        token=Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.user.is_active=False
+        self.user.save(update_fields=["is_active"])
+        self.assertFalse(Token.objects.filter(key=token.key).exists())
+        self.user.is_active=True
+        self.user.save(update_fields=["is_active"])
+        self.assertEqual(self.client.get("/api/auth/me/").status_code,401)

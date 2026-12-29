@@ -13,6 +13,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from .models import Aviso, Jornada, Reserva
 from .selectors import FINANZAS, OPERACION, base_reservas
 from . import services as svc, pases
+from .banco import credito_discrepante
 
 TIPOS_CAJA = {"confirmacion", "abono", "cambio", "recordatorio"}
 TIPOS_ATENCION = {"datos", "pase"}
@@ -36,8 +37,15 @@ def saldo(r):
     return max(0, r.total-sum(a.movimiento.valor for a in r.abonos.all()))
 
 
+def en_disputa(r):
+    return any(a.movimiento.discrepancia if hasattr(a.movimiento, "discrepancia")
+               else bool(credito_discrepante(a.movimiento)) for a in r.abonos.all())
+
+
 def habilitado(a, r, hoy):
     if a.estado != "pendiente" or not r.activa or r.jornada.fecha < hoy:
+        return False
+    if a.tipo in TIPOS_CAJA and en_disputa(r):
         return False
     if a.tipo == "recordatorio":
         return r.jornada.fecha == hoy+timedelta(days=1) and saldo(r) > 0
@@ -110,7 +118,7 @@ def clave_recordatorio(r):
 
 
 def pendiente_recordatorio(r, hoy):
-    return r.jornada.fecha == hoy+timedelta(days=1) and r.activa and saldo(r)>0 and not any(
+    return r.jornada.fecha == hoy+timedelta(days=1) and r.activa and not en_disputa(r) and saldo(r)>0 and not any(
         a.clave == clave_recordatorio(r) for a in r.avisos.all())
 
 
@@ -124,7 +132,7 @@ def bandeja(rol):
     for r in rs:
         if r.activa and rol in FINANZAS:
             importe = saldo(r)
-            if rol == "administracion" and importe and r.jornada.fecha <= hoy:
+            if rol == "administracion" and importe and r.jornada.fecha <= hoy and not en_disputa(r):
                 alertas.append(dict(reserva_id=r.id, grupo=r.nombre, fecha=r.jornada.fecha, saldo=importe))
             if pendiente_recordatorio(r, hoy):
                 texto = recordatorio(r)

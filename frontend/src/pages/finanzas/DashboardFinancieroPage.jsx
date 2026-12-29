@@ -671,6 +671,7 @@ export function DashboardFinancieroPage() {
         <Card>
           <h2>Cenas compartidas · consolidación</h2>
           <p>{summary.operaciones.total.grupos} grupos. {summary.operaciones.jornadas_por_conciliar} jornadas por revisar contra contratos anteriores.</p>
+          {summary.operaciones.jornadas_en_disputa > 0 && <p role="status" className="op-note">{summary.operaciones.jornadas_en_disputa} jornadas excluidas por discrepancias bancarias; {formatCurrency(summary.operaciones.cobros_en_disputa / 100)} registrados en revisión.</p>}
           <div className="op-finance">
             <div><small>Ventas de cenas</small><strong>{formatCurrency(summary.operaciones.total.vendido / 100)}</strong></div>
             <div><small>Ingresos consolidados revisados</small><strong>{formatCurrency(summary.operaciones.consolidado.ingresos)}</strong></div>
