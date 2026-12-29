@@ -15,6 +15,8 @@ import { ComprobanteDialog } from './ComprobanteDialog'
 import { PaseDialog } from './PaseDialog'
 import { ValidarPase } from './ValidarPase'
 import { ExtractoDialog } from './ExtractoDialog'
+import { CorteFinanciero } from './CorteFinanciero'
+import { listaContingencia } from './contingencia'
 import './operaciones.css'
 
 const banks = ['Pichincha','Guayaquil','Pacífico','Produbanco','Austro','Efectivo']
@@ -117,7 +119,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
   const groups=(active?.grupos??[]).filter(r=>r.activa)
   const canceled=(active?.grupos??[]).filter(r=>!r.activa)
   const shown=groups.filter(r=> {
-    const matches=[r.grupo,r.codigo,r.mesa,r.responsable].join(' ').toLowerCase().includes(query.toLowerCase().trim())
+    const matches=[r.grupo,r.codigo,r.codigo_pase,r.pase?.codigo,r.mesa,r.responsable].join(' ').toLowerCase().includes(query.toLowerCase().trim())
     return matches && (filter==='todos' || (filter==='saldo'&&r.saldo>0)
       || (filter==='vencidos'&&r.vencido) || (filter==='ficha'&&r.faltantes?.length>0)
       || (filter==='avisos'&&r.avisos?.length>0))
@@ -211,9 +213,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
       v=>({intento,cantidad:Number(v.cantidad)}))
   }
   function printList(){
-    const text=['RANCHO FLOR MARÍA · '+dateLabel(fecha), 'Corte '+new Date().toLocaleString('es-EC'), ...groups.map(r=>tab==='Puerta'?
-      [r.grupo,r.codigo,r.mesa??'',r.ingresados+' de '+r.personas].join(' | '):
-      [r.grupo,r.menu,r.mesa??'',r.cobrables+' platos'].join(' | '))].join('\n')
+    const text=listaContingencia({tab,fecha,grupos:groups,generadoEn:active.generado_en})
     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
     const a=document.createElement('a');a.href=url;a.download='RFM-'+tab+'-'+fecha+'.txt';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
@@ -288,7 +288,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         {!shown.length&&<p>No hay grupos coincidentes.</p>}
         {shown.map(r=><article className="op-row op-group" key={r.id}>
           <div className="op-group-main"><strong>{r.grupo}</strong><small>{r.hora?.slice(0,5)??'Sin hora'}{r.hora_fin?' – '+r.hora_fin.slice(0,5)+(r.hora_fin<r.hora?' (+1 día)':''):''} · {r.personas} personas · Mesa {r.mesa||'por asignar'}</small>
-            {tab==='Puerta'&&<><small>Código {r.codigo}</small><progress value={r.ingresados} max={r.personas}/><small>{r.ingresados} dentro · faltan {r.personas-r.ingresados}</small></>}
+            {tab==='Puerta'&&<><small>{r.codigo_pase||r.pase?.codigo?'Pase '+(r.codigo_pase||r.pase?.codigo):'Sin pase vigente · ID interno '+r.id}</small><progress value={r.ingresados} max={r.personas}/><small>{r.ingresados} dentro · faltan {r.personas-r.ingresados}</small></>}
             {tab==='Servicio'&&<small>{r.menu} · {r.cobrables} platos</small>}
             {(cashView||attentionView)&&<><small>Responsable: {r.responsable||'Por confirmar'}</small><div className="op-statusbar">
               {cashView&&<span className={'op-pill '+(r.saldo||r.discrepancia_bancaria?'op-pill--warning':'')}>{r.discrepancia_bancaria?'Pago en revisión':r.saldo?currency(r.saldo)+' pendiente':r.a_favor?currency(r.a_favor)+' a favor':'Pagado'}</span>}
@@ -312,6 +312,7 @@ export function OperacionesPage({tab, title, fecha, onFechaChange}){
         </article>)}
       </Card>
       {cash&&canceled.length>0&&['Agenda','Caja'].includes(tab)&&<Card><h2>Cancelaciones</h2>{canceled.map(r=><p key={r.id}>{r.grupo} · {currency(r.pagado)} retenidos</p>)}</Card>}
+      {cashView&&tab==='Caja'&&<CorteFinanciero key={fecha} fecha={fecha} admin={admin} actualizacion={active}/>}
       {admin&&tab==='Caja'&&<Card>
         <div className="op-line"><h2>Gastos de jornada</h2><Button variant="secondary" onClick={()=>simple('Registrar gasto compartido',base+'gasto/',[textField('clave','Referencia única del gasto'),textField('concepto','Concepto'),numberField('valor','Valor ($)','',0.01,1000000,0.01)],'Ejemplo: una sola referencia para el DJ de la jornada.',v=>({...v,valor:money(v.valor)}))}>Agregar gasto</Button></div>
         {active.gastos?.map(g=><p key={g.clave}>{g.concepto} · {currency(g.valor)}</p>)}

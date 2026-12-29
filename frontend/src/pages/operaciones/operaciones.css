@@ -53,3 +53,10 @@
 .op-occupancy-detail{display:grid;gap:4px;margin-top:14px;color:#dceadf}
 .op-capacity-alert{background:#fff4d6;color:#734400;border:1px solid #b88e38;border-radius:10px;padding:14px 16px;font-weight:600;line-height:1.45}
 .op-week-alert{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+.op-cut-amounts { display: grid; gap: .35rem; margin: .7rem 0 1rem; }
+.op-cut-amounts p { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; margin: 0; padding: .35rem 0; }
+.op-cut-amounts strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.op-cut-detail { margin-top: 1rem; }
+.op-cut-detail summary { cursor: pointer; font-weight: 600; padding: .45rem 0; }
+.op-cut-detail h4 { margin-top: .9rem; }

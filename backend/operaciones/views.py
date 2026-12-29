@@ -73,6 +73,26 @@ class JornadaView(Operaciones):
         return Response(jornada(fecha, rol(request.user)))
 
 
+class CortesJornada(Operaciones):
+    roles = FINANZAS
+
+    def get(self,request,fecha):
+        from . import cortes
+        numero=request.query_params.get("numero")
+        if numero is not None:
+            if len(numero)>10 or not numero.isascii() or not numero.isdecimal() or not 1 <= int(numero) <= 2147483647:
+                raise ValidationError("Número de corte inválido.")
+            numero=int(numero)
+        return Response(cortes.consultar(fecha,numero))
+
+    def post(self,request,fecha):
+        from . import cortes
+        if rol(request.user) not in ADMIN:
+            raise PermissionDenied()
+        corte,nuevo=cortes.registrar(fecha,request.user,**datos(s.CorteInput,request))
+        return Response(cortes.ficha(corte,detalle=True),status=201 if nuevo else 200)
+
+
 class Movimientos(Operaciones):
     roles = FINANZAS
     def get(self, request):

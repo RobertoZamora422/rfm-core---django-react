@@ -31,6 +31,9 @@ def fila_reserva(r, rol):
     item = dict(id=r.id, codigo=str(r.codigo), grupo=r.nombre, personas=r.personas,
                 hora=r.hora, hora_fin=r.hora_fin, mesa=r.mesa, activa=r.activa, version=r.version, ingresados=entradas)
     if rol in {"puerta", "administracion"}:
+        from .pases import actual, formato
+        p = actual(r)
+        item["codigo_pase"] = formato(p.codigo) if p else None
         item["tandas"] = [dict(id=x.id, cantidad=x.cantidad, instante=x.instante)
                           for x in ingresos if not x.corregido]
     if rol == "puerta":
@@ -100,7 +103,7 @@ def jornada(fecha, rol):
         return {"fecha": fecha, "configurada": False, "grupos": []}
     rs = list(j.reservas.all())
     activos = [r for r in rs if r.activa]
-    data = dict(fecha=fecha, configurada=True, umbral_alerta=j.umbral_alerta, edicion=j.edicion,
+    data = dict(fecha=fecha, generado_en=timezone.now(), configurada=True, umbral_alerta=j.umbral_alerta, edicion=j.edicion,
                 cierre=j.cierre if rol in FINANZAS | {"servicio"} else bool(j.cierre),
                 ocupacion=evaluar_jornada(j, activos),
                 personas=sum(r.personas for r in activos),

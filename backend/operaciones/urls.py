@@ -29,6 +29,7 @@ urlpatterns = [
     path("movimientos/<int:mid>/verificar/", views.Verificar.as_view()),
     path("movimientos/<int:mid>/corregir/", views.CorregirComprobante.as_view()),
     path("jornadas/<opfecha:fecha>/", views.JornadaView.as_view()),
+    path("jornadas/<opfecha:fecha>/cortes/", views.CortesJornada.as_view()),
     path("jornadas/<opfecha:fecha>/<str:accion>/", views.Accion.as_view()),
     path("jornadas/<opfecha:fecha>/grupos/<int:rid>/<str:accion>/", views.Accion.as_view()),
     path("jornadas/<opfecha:fecha>/grupos/<int:rid>/<str:accion>/<int:item>/", views.Accion.as_view()),

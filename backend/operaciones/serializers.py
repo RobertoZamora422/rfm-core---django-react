@@ -113,6 +113,12 @@ class ConciliarInput(s.Serializer):
     nota = s.CharField(min_length=8, max_length=400)
 
 
+class CorteInput(s.Serializer):
+    huella = s.RegexField(r"^[a-f0-9]{64}$")
+    nota = s.CharField(min_length=8, max_length=400)
+    confirmado = s.BooleanField()
+
+
 class CreditoInput(s.Serializer):
     referencia = s.CharField(max_length=100)
     fecha = s.DateField()

@@ -238,3 +238,21 @@ class MetaEnsayoEnvio(m.Model):
 
     class Meta:
         indexes = [m.Index(fields=["alcance", "creado_en"])]
+
+
+class CorteJornada(m.Model):
+    """Registro financiero de solo anexado por la API; no liquida ni congela caja."""
+    jornada = m.ForeignKey(Jornada, on_delete=m.PROTECT, related_name="cortes_financieros")
+    numero = m.PositiveIntegerField()
+    huella = m.CharField(max_length=64)
+    datos = m.JSONField()
+    nota = m.CharField(max_length=400)
+    operador = m.ForeignKey(settings.AUTH_USER_MODEL, on_delete=m.PROTECT)
+    creado_en = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-numero"]
+        constraints = [
+            m.UniqueConstraint(fields=["jornada","numero"], name="op_corte_jornada_numero_unico"),
+            m.CheckConstraint(condition=m.Q(numero__gte=1), name="op_corte_numero_positivo"),
+        ]
