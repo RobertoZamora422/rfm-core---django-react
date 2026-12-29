@@ -121,3 +121,16 @@ la extracción de datos reales ni el cambio de infraestructura, plan o coste.
 La aceptación de pase definitivo y la política de jornada de madrugada
 requieren la validación operativa correspondiente, no una decisión técnica
 arbitraria.
+
+## 7. Control de dependencias de la candidata
+
+La primera integración continua de la transición informó 14 hallazgos de
+`npm audit` (2 moderados, 10 altos y 2 críticos). No se eliminó ese control
+ni se redujo su severidad. Se actualizaron Axios, PapaParse, React Router,
+Vite, Wrangler, el plugin de Cloudflare y el override de minimatch dentro de
+sus versiones mayores existentes; se regeneró el lockfile con correcciones
+transitivas. La auditoría local del lockfile actualizado informó **0**
+vulnerabilidades conocidas. Las 58 pruebas de frontend, lint, compilación
+productiva y simulación Wrangler se repitieron correctamente. Mantener CI
+como condición de liberación: esta auditoría no garantiza ausencia absoluta
+de vulnerabilidades futuras.
