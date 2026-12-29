@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from config.pagination import OptionalPageNumberPagination
+from operaciones.activacion import disponible
 
 from .models import BeneficioPaquete, ConfiguracionNegocio, Paquete, Persona, TipoEvento
 from .ofertas import (
@@ -92,9 +93,12 @@ class PersonaViewSet(viewsets.ModelViewSet):
         queryset = Persona.objects.all()
         buscar = (request.query_params.get("buscar") or "").strip()
         queryset = filtrar_personas(queryset, buscar)
+        clientes = Q(contratos__isnull=False)
+        if disponible():
+            clientes |= Q(reserva__isnull=False)
         resumen = queryset.aggregate(
             total=Count("id", distinct=True),
-            clientes=Count("id", filter=Q(contratos__isnull=False) | Q(reserva__isnull=False), distinct=True),
+            clientes=Count("id", filter=clientes, distinct=True),
         )
         resumen["interesados"] = resumen["total"] - resumen["clientes"]
         return Response(resumen)

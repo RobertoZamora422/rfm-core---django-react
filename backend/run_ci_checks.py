@@ -23,13 +23,15 @@ def main():
     os.chdir(backend)
     sys.path.insert(0, str(backend))
 
-    prefixes = ("DJANGO_", "DATABASE_", "CORS_", "CSRF_", "THROTTLE_")
+    prefixes = ("DJANGO_", "DATABASE_", "CORS_", "CSRF_", "THROTTLE_", "RFM_")
     for name in tuple(os.environ):
         if name.startswith(prefixes) or name in {"AUTH_TOKEN_TTL_HOURS", "FRONTEND_PUBLIC_URL"}:
             del os.environ[name]
     os.environ.update(
         DJANGO_SETTINGS_MODULE="config.settings",
         DJANGO_DEBUG="True",
+        RFM_OPERACIONES_HABILITADO="True",
+        RFM_MENSAJERIA_ASISTIDA="False",
         DATABASE_URL="sqlite:///:memory:",
         PYTHON_DOTENV_DISABLED="1",
     )

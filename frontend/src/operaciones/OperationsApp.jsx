@@ -10,11 +10,12 @@ import { areasPermitidas } from './roles'
 import { fechaValida, hoyEcuador } from './fechas'
 
 function AccessDenied() {
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
   return <main className="route-loader">
     <div className="card">
       <h1>Acceso no habilitado</h1>
-      <p>Solicita a administración un rol de Operaciones para tu cuenta.</p>
+      <p>{user?.operaciones_habilitado !== true ? 'Operaciones todavía no está habilitado.' : 'Solicita a administración un rol de Operaciones para tu cuenta.'}</p>
+      {user?.is_staff && <a className="button button--secondary" href="/inicio">Volver a RFM CORE</a>}
       <Button onClick={logout}>Cerrar sesión</Button>
     </div>
   </main>

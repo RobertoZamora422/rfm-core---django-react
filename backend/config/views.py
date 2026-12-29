@@ -31,6 +31,14 @@ def readiness_check(_request):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    from operaciones.activacion import disponible, solicitada
+
+    if solicitada() and not disponible():
+        return Response(
+            {"status": "unavailable", "service": "rfm-core-backend",
+             "operations": "migration_required"},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     return Response({"status": "ready", "service": "rfm-core-backend"})
 
 

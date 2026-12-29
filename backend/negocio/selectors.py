@@ -1,7 +1,8 @@
 """Consultas reutilizables de la app negocio."""
 
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, IntegerField, Prefetch, Q, Value
+from operaciones.activacion import disponible
 
 from .models import ConfiguracionNegocio, Persona
 from .validators import (
@@ -15,7 +16,8 @@ def personas_con_resumen():
     return Persona.objects.annotate(
         cotizaciones_count=Count("cotizaciones", distinct=True),
         contratos_count=Count("contratos", distinct=True),
-        reservas_count=Count("reserva", distinct=True),
+        reservas_count=(Count("reserva", distinct=True) if disponible()
+                        else Value(0, output_field=IntegerField())),
     )
 
 
@@ -52,7 +54,8 @@ def personas_con_detalle():
         personas_con_resumen()
         .prefetch_related(
             "nombres_utilizados",
-            Prefetch("reserva_set", queryset=Reserva.objects.select_related("jornada").order_by("-jornada__fecha")),
+            *([Prefetch("reserva_set", queryset=Reserva.objects.select_related("jornada").order_by("-jornada__fecha"))]
+              if disponible() else []),
             Prefetch(
                 "cotizaciones",
                 queryset=Cotizacion.objects.select_related("tipo_evento", "paquete").order_by(

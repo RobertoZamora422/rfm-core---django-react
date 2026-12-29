@@ -1065,17 +1065,20 @@ def dashboard_financiero(mes=None, anio=None):
         or previous["gastos_operativos_registrados"] > 0
     )
     comparativo_mes_anterior = _current_vs_previous(current, previous)
-    from operaciones.selectors import periodo as periodo_operaciones
-    operaciones = periodo_operaciones(*_month_bounds(mes, anio))
-    incluido = operaciones["incluido"]
-    ventas = current["ingresos_mes"] + Decimal(incluido["vendido"]) / Decimal(100)
-    directos = current["costos_directos_mes"] + Decimal(incluido["gastos"]) / Decimal(100)
-    operaciones["consolidado"] = {
-        "ingresos": _money(ventas),
-        "costos_directos": _money(directos),
-        "utilidad_bruta": _money(ventas - directos),
-        "utilidad_neta": _money(ventas - directos - current["total_gastos_operativos_periodo"]),
-    }
+    from operaciones.activacion import disponible
+    operaciones = None
+    if disponible():
+        from operaciones.selectors import periodo as periodo_operaciones
+        operaciones = periodo_operaciones(*_month_bounds(mes, anio))
+        incluido = operaciones["incluido"]
+        ventas = current["ingresos_mes"] + Decimal(incluido["vendido"]) / Decimal(100)
+        directos = current["costos_directos_mes"] + Decimal(incluido["gastos"]) / Decimal(100)
+        operaciones["consolidado"] = {
+            "ingresos": _money(ventas),
+            "costos_directos": _money(directos),
+            "utilidad_bruta": _money(ventas - directos),
+            "utilidad_neta": _money(ventas - directos - current["total_gastos_operativos_periodo"]),
+        }
     interpretacion = _interpretation(
         current,
         previous,

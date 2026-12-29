@@ -23,7 +23,7 @@ backend = Path(__file__).resolve().parents[2] / "backend"
 env = {k: v for k, v in os.environ.items()
        if not k.startswith(("PG", "DJANGO", "DATABASE", "RFM_", "CORS", "CSRF"))}
 env.update(DJANGO_DEBUG="True", DJANGO_SETTINGS_MODULE="config.settings", PYTHON_DOTENV_DISABLED="1",
-           RFM_MENSAJERIA_ASISTIDA="False", RFM_PASE_ENSAYO="True")
+           RFM_OPERACIONES_HABILITADO="True", RFM_MENSAJERIA_ASISTIDA="False", RFM_PASE_ENSAYO="True")
 
 seed = """
 import django

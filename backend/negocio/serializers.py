@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
+from operaciones.activacion import disponible
 
 from .models import (
     BeneficioPaquete,
@@ -114,7 +115,7 @@ class PersonaSerializer(serializers.ModelSerializer):
     def get_reservas_count(self, obj):
         if hasattr(obj, "reservas_count"):
             return obj.reservas_count
-        return obj.reserva_set.count()
+        return obj.reserva_set.count() if disponible() else 0
 
     def get_clasificacion(self, obj):
         return "cliente" if self.get_contratos_count(obj) or self.get_reservas_count(obj) else "interesado"
@@ -268,6 +269,8 @@ class PersonaDetalleSerializer(PersonaSerializer):
         ]
 
     def get_reservas_operativas(self, obj):
+        if not disponible():
+            return None
         return [
             {"id": item.id, "fecha": item.jornada.fecha, "grupo": item.nombre,
              "personas": item.personas, "activa": item.activa, "total": item.total}

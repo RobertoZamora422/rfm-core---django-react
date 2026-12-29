@@ -259,8 +259,12 @@ REST_FRAMEWORK = {
     },
 }
 
+# CORE permanece operativo aunque Operaciones aún no se haya migrado.
+# Solo activar una vez verificado el respaldo y la transición.
+RFM_OPERACIONES_HABILITADO = env_bool("RFM_OPERACIONES_HABILITADO", "false")
+
 # Habilitar únicamente tras aprobar el uso real. El ensayo fuerza False.
 RFM_MENSAJERIA_ASISTIDA = os.getenv("RFM_MENSAJERIA_ASISTIDA", "").lower() == "true"
 
 # El pase técnico conserva marca de ensayo hasta que se apruebe diseño y uso real.
-RFM_PASE_ENSAYO = True
+RFM_PASE_ENSAYO = env_bool("RFM_PASE_ENSAYO", "true")

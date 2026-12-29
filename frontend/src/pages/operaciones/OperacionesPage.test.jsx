@@ -19,7 +19,7 @@ function renderPage(rol, initial='/operaciones/', authenticated=true, ocupacion=
     grupos:[rol==='puerta'?grupo:{...grupo,responsable:'Responsable prueba',total:35700,pagado:15000,saldo:20700,tarifa:2100,menu:'Navideño',cobrables:17,avisos:[],faltantes:[],...extras.grupo}],
     ...extras.jornada,
   }}))
-  return render(<AuthContext.Provider value={{isAuthenticated:authenticated,isCheckingSession:false,login:vi.fn(),logout:vi.fn(),user:authenticated?{username:'usuario-ensayo',rol_operaciones:rol,is_staff:rol==='administracion'}:null}}>
+  return render(<AuthContext.Provider value={{isAuthenticated:authenticated,isCheckingSession:false,login:vi.fn(),logout:vi.fn(),user:authenticated?{username:'usuario-ensayo',operaciones_habilitado:extras.habilitado??true,rol_operaciones:rol,is_staff:rol==='administracion'}:null}}>
     <MemoryRouter initialEntries={[initial]}><OperationsApp/><CurrentLocation/></MemoryRouter>
   </AuthContext.Provider>)
 }
@@ -76,6 +76,12 @@ describe('Aplicación independiente de Operaciones',()=>{
     renderPage('administracion','/operaciones/caja?fecha='+fecha,false)
     expect(await screen.findByRole('heading',{name:'RFM Operaciones'})).toBeInTheDocument()
     expect(screen.getByTestId('ruta')).toHaveTextContent('/operaciones/login')
+    expect(apiClient.get).not.toHaveBeenCalled()
+  })
+  it('no abre el módulo hasta que el servidor lo habilite, incluso para administración',async()=>{
+    renderPage('administracion','/operaciones/agenda',true,null,{habilitado:false})
+    expect(await screen.findByRole('heading',{name:'Acceso no habilitado'})).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'Volver a RFM CORE'})).toHaveAttribute('href','/inicio')
     expect(apiClient.get).not.toHaveBeenCalled()
   })
   it('un usuario no asignado no accede a la operación',async()=>{

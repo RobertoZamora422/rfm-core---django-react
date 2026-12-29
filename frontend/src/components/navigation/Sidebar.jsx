@@ -3,7 +3,7 @@ import { ArrowUpRight, CalendarDays, LogOut, Menu, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { navigationSections } from '../../routes/navigation'
 
-export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout }) {
+export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle, onLogout, operacionesHabilitado = false }) {
   const classes = ['sidebar', isOpen ? 'sidebar--open' : '', isCollapsed ? 'sidebar--collapsed' : '']
     .filter(Boolean)
     .join(' ')
@@ -64,11 +64,11 @@ export function Sidebar({ isCollapsed = false, isOpen, onClose, onCollapseToggle
         </nav>
 
         <div className="sidebar__footer">
-          <a className="sidebar__link" href="/operaciones/" aria-label="Abrir RFM Operaciones" title="Abrir RFM Operaciones">
+          {operacionesHabilitado && <a className="sidebar__link" href="/operaciones/" aria-label="Abrir RFM Operaciones" title="Abrir RFM Operaciones">
             <CalendarDays size={18} aria-hidden="true" />
             <span className="sidebar__link-text">RFM Operaciones</span>
             {!isCollapsed && <ArrowUpRight size={15} aria-hidden="true" />}
-          </a>
+          </a>}
           <Button
             aria-label="Cerrar sesión"
             className="sidebar__logout"

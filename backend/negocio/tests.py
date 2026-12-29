@@ -5,7 +5,7 @@ from io import StringIO
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -308,12 +308,18 @@ class NegocioApiTests(APITestCase):
             valor_final=Decimal("1000.00"),
         )
 
-        with self.assertNumQueries(1):
-            response = self.client.get("/api/personas/", {"buscar": "099123"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[0]["cotizaciones_count"], 1)
-        self.assertEqual(response.data[0]["contratos_count"], 1)
+        for enabled, queries in ((False, 1), (True, 2)):
+            with override_settings(RFM_OPERACIONES_HABILITADO=enabled):
+                with self.assertNumQueries(queries):
+                    response = self.client.get("/api/personas/", {"buscar": "099123"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data[0]["cotizaciones_count"], 1)
+                self.assertEqual(response.data[0]["contratos_count"], 1)
+                # Un segundo contacto no añade consultas por fila.
+                Persona.objects.create(nombre=f"Persona adicional {enabled}", telefono=f"099123000{int(enabled)}")
+                with self.assertNumQueries(queries):
+                    response = self.client.get("/api/personas/", {"buscar": "099123"})
+                self.assertGreaterEqual(len(response.data), 2)
 
     def test_catalogos_se_buscan_filtran_y_no_se_eliminan_fisicamente(self):
         tipo = TipoEvento.objects.create(nombre="Evento Corporativo", activo=False)

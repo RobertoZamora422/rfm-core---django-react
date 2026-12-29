@@ -119,7 +119,7 @@ export function DetallePersonaPage() {
             <div className="person-relation-summary">
               <div><strong>{person.resumen_relacion.cotizaciones}</strong><span>Cotizaciones</span></div>
               <div><strong>{person.resumen_relacion.contratos}</strong><span>Contratos</span></div>
-              <div><strong>{person.resumen_relacion.reservas ?? 0}</strong><span>Reservas</span></div>
+              {Array.isArray(person.reservas_operativas) && <div><strong>{person.resumen_relacion.reservas ?? 0}</strong><span>Reservas</span></div>}
             </div>
             <dl className="detail-list detail-list--compact">
               <DetailItem label="Primera interacción" value={formatDate(person.resumen_relacion.primera_interaccion)} />
@@ -157,7 +157,7 @@ export function DetallePersonaPage() {
         </div>
       </Card>
 
-      <Card>
+      {Array.isArray(person.reservas_operativas) && <Card>
         <div className="detail-section">
           <div className="detail-section__header"><h2>Reservas operativas</h2></div>
           <DataTable rows={person.reservas_operativas ?? []} emptyMessage="Esta persona todavía no tiene reservas de jornadas compartidas." mobileTitle={item => item.grupo} columns={[
@@ -169,7 +169,7 @@ export function DetallePersonaPage() {
             {key:'accion',header:'Acceso',render:item=><a className="button button--secondary" href={`/operaciones/agenda?fecha=${item.fecha}`}>Jornada</a>},
           ]} />
         </div>
-      </Card>
+      </Card>}
 
       <div className="person-detail-grid">
         <Card>

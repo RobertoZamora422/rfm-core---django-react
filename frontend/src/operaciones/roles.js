@@ -10,7 +10,7 @@ const areas = [
   { id: 'servicio', path: '/operaciones/servicio', label: 'Cocina y montaje', tab: 'Servicio', icon: Utensils, roles: ['administracion', 'servicio'] },
   { id: 'puerta', path: '/operaciones/puerta', label: 'Recepción', tab: 'Puerta', icon: DoorOpen, roles: ['administracion', 'puerta'] },
 ]
-export const rolUsuario = (user) => user?.rol_operaciones ?? (user?.is_staff ? 'administracion' : null)
+export const rolUsuario = (user) => user?.operaciones_habilitado === true ? (user.rol_operaciones ?? null) : null
 export const areasPermitidas = (user) => areas.filter(a => a.roles.includes(rolUsuario(user)))
 export const roleLabel = (user) => ({
   administracion: 'Administración', caja: 'Caja', atencion: 'Atención', servicio: 'Cocina y montaje', puerta: 'Recepción',

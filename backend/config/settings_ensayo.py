@@ -49,7 +49,9 @@ if modo == "local":
 MIDDLEWARE = ["config.middleware_ensayo.AislarEnsayo", *MIDDLEWARE]  # noqa: F405
 
 # Nunca abrir conversaciones ni activar un transporte real en datos ficticios.
+RFM_OPERACIONES_HABILITADO = True
 RFM_MENSAJERIA_ASISTIDA = False
+RFM_PASE_ENSAYO = True
 
 # Laboratorio autónomo: la bandeja de reservas continúa en modo simulado.
 # Solo settings_ensayo expone sus rutas; ningún secreto se guarda en Git.

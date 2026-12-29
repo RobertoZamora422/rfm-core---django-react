@@ -1,11 +1,12 @@
 from rest_framework.permissions import BasePermission
+from .activacion import disponible
 
 ROLES = {"RFM Caja": "caja", "RFM Atención": "atencion", "RFM Servicio": "servicio",
          "RFM Puerta": "puerta"}
 
 
 def rol(user):
-    if not user or not user.is_authenticated or not user.is_active:
+    if not user or not user.is_authenticated or not user.is_active or not disponible():
         return None
     if user.is_staff:
         return "administracion"
